@@ -1,0 +1,2903 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BOMB — Jogo de Cartas Oficial</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Inter:wght@500;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background: radial-gradient(circle at top, #1e1b4b 0%, #090d16 65%, #030712 100%); color: #f8fafc; overflow-x: hidden; user-select: none; }
+    .font-game { font-family: 'Bungee', cursive; letter-spacing: 0.04em; }
+    .card-tilt { font-style: italic; font-weight: 900; letter-spacing: -0.02em; text-shadow: 0 2px 0 rgba(0,0,0,0.85); }
+
+    @keyframes cardSlam {
+      0% { transform: scale(1.55) translateY(-40px) rotate(-8deg); opacity: 0; }
+      55% { transform: scale(0.95) translateY(4px) rotate(2deg); opacity: 1; }
+      100% { transform: scale(1) translateY(0) rotate(0deg); opacity: 1; }
+    }
+    .animate-card-slam { animation: cardSlam 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+
+    @keyframes blastWave {
+      0% { transform: scale(0.2); opacity: 1; }
+      75% { transform: scale(2.1); opacity: 0.85; }
+      100% { transform: scale(2.7); opacity: 0; }
+    }
+    .animate-blast-wave { animation: blastWave 1.1s ease-out forwards; }
+
+    @keyframes emberFly {
+      0% { transform: translate(0, 0) scale(1); opacity: 1; }
+      100% { transform: translate(var(--tx), var(--ty)) scale(0.2); opacity: 0; }
+    }
+    .animate-ember { animation: emberFly 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+    @keyframes shakeScreen {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      15% { transform: translate(-8px, 6px) rotate(-1deg); }
+      30% { transform: translate(9px, -6px) rotate(1deg); }
+      45% { transform: translate(-7px, -5px) rotate(-0.8deg); }
+      60% { transform: translate(7px, 5px) rotate(0.8deg); }
+      75% { transform: translate(-4px, 3px) rotate(-0.4deg); }
+    }
+    .animate-shake { animation: shakeScreen 0.55s ease-in-out; }
+
+    @keyframes popIn {
+      0% { transform: scale(0.85); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop-in { animation: popIn 0.22s ease-out forwards; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOAST / ALERTA FLUTUANTE -->
+  <div id="toastBanner" class="fixed top-4 left-1/2 -translate-x-1/2 z-[90] hidden max-w-md w-[92%] bg-slate-900/95 border-2 border-amber-400 text-white px-4 py-3 rounded-2xl shadow-2xl text-center font-bold text-sm animate-pop-in"></div>
+
+  <!-- AVISO DESTACADO DE SUA VEZ NO ONLINE -->
+  <div id="yourTurnBanner" class="fixed top-20 left-1/2 -translate-x-1/2 z-[89] hidden max-w-sm w-[90%] bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 border-2 border-white text-slate-950 px-5 py-3 rounded-2xl shadow-[0_0_35px_rgba(251,191,36,0.9)] text-center font-game text-base sm:text-lg tracking-wide animate-pop-in pointer-events-none">
+    ⚡ É A SUA VEZ DE JOGAR!
+  </div>
+
+  <!-- BALÃO DO CHAT ONLINE -->
+  <div id="chatBubbleToast" class="fixed top-16 left-1/2 -translate-x-1/2 z-[88] hidden max-w-sm w-[90%] bg-indigo-950/95 border-2 border-cyan-400 text-white px-4 py-3 rounded-2xl shadow-2xl flex items-center gap-3 animate-pop-in">
+    <span id="chatBubbleAvatar" class="text-2xl">😎</span>
+    <div class="text-left">
+      <div id="chatBubbleSender" class="text-[11px] font-extrabold text-cyan-300 uppercase"></div>
+      <div id="chatBubbleText" class="text-sm font-bold text-white"></div>
+    </div>
+  </div>
+
+  <!-- ANIMAÇÃO DE CARTA JOGADA VOANDO -->
+  <div id="playedCardOverlay" class="fixed inset-0 pointer-events-none z-[75] hidden flex flex-col items-center justify-center bg-black/25 backdrop-blur-[1px]">
+    <div id="playedCardActor" class="mb-2 px-4 py-1 rounded-full bg-slate-900/90 border border-amber-400 text-amber-300 font-extrabold text-xs uppercase tracking-wider shadow-lg"></div>
+    <div id="playedCardVisual" class="w-36 h-52 sm:w-40 sm:h-56 animate-card-slam"></div>
+  </div>
+
+  <!-- ANIMAÇÃO DA BOMBA EXPLODINDO -->
+  <div id="bombExplosionOverlay" class="fixed inset-0 pointer-events-none z-[85] hidden flex flex-col items-center justify-center bg-red-950/80 backdrop-blur-sm overflow-hidden">
+    <div id="explosionParticlesContainer" class="absolute inset-0 flex items-center justify-center pointer-events-none"></div>
+    <div class="relative flex items-center justify-center">
+      <div class="absolute w-52 h-52 rounded-full bg-yellow-300/80 animate-blast-wave"></div>
+      <div class="absolute w-40 h-40 rounded-full bg-orange-500/85 animate-blast-wave" style="animation-delay: 0.08s"></div>
+      <div class="absolute w-32 h-32 rounded-full bg-red-600/90 animate-blast-wave" style="animation-delay: 0.16s"></div>
+      <div class="relative z-10 text-center px-6 py-5 rounded-3xl bg-gradient-to-b from-red-600 via-orange-600 to-amber-700 border-4 border-yellow-300 shadow-[0_0_80px_rgba(251,191,36,0.95)] animate-pop-in">
+        <div class="text-6xl sm:text-7xl mb-1">💥💣💥</div>
+        <div id="explosionTitleText" class="font-game text-2xl sm:text-4xl text-yellow-200 drop-shadow">KABOOM!</div>
+        <div id="explosionVictimText" class="mt-1 text-sm sm:text-base font-extrabold text-white"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ALERTA CENTRAL DE ROUBO / ELIMINAÇÃO DE CARTA -->
+  <div id="theftAlertOverlay" class="fixed inset-0 z-[82] hidden flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+    <div class="max-w-sm w-full bg-slate-900 border-2 border-rose-500 rounded-3xl p-5 text-center shadow-2xl animate-pop-in">
+      <div id="theftAlertTitle" class="font-game text-lg text-rose-400 mb-1">⚠️ CARTA AFETADA!</div>
+      <p id="theftAlertDesc" class="text-xs sm:text-sm text-slate-200 font-semibold mb-3"></p>
+      <div id="theftAlertCardSlot" class="w-28 h-40 mx-auto mb-4"></div>
+      <button onclick="document.getElementById('theftAlertOverlay').classList.add('hidden')" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 font-extrabold text-white text-sm shadow-lg">ENTENDIDO</button>
+    </div>
+  </div>
+
+  <!-- ==================== TELA INICIAL (LOBBY) ==================== -->
+  <div id="lobbyScreen" class="flex-1 flex flex-col max-w-2xl w-full mx-auto px-4 pt-4 pb-24">
+    <header class="text-center mb-4">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-red-500/20 border border-red-500/40 text-red-300 text-xs font-extrabold uppercase tracking-wider mb-1">
+        💣 Edição Oficial • 18 Cartas
+      </div>
+      <h1 class="font-game text-4xl sm:text-5xl text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-red-500 to-amber-400 drop-shadow">
+        BOMB!
+      </h1>
+      <p class="text-xs sm:text-sm text-slate-300 mt-1">Sobreviva ao baralho explosivo usando estratégia, defesa e blefe.</p>
+    </header>
+
+    <!-- PERFIL DO JOGADOR -->
+    <section class="bg-slate-900/85 border border-slate-700/80 rounded-2xl p-4 mb-3 shadow-xl">
+      <div class="flex flex-col sm:flex-row gap-3 items-center justify-between">
+        <div class="w-full sm:w-auto flex-1">
+          <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Seu Nome na Mesa</label>
+          <input id="playerNameInput" type="text" maxlength="16" value="Jogador" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-600 text-white font-bold text-sm focus:outline-none focus:border-amber-400" />
+        </div>
+        <div>
+          <label class="block text-[11px] font-bold uppercase text-slate-400 mb-1">Seu Avatar</label>
+          <div id="avatarPicker" class="flex gap-1.5 flex-wrap"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- SELETOR DE MODO (SOLO VS ONLINE) -->
+    <div class="grid grid-cols-2 gap-2 mb-3">
+      <button id="tabSoloBtn" onclick="switchLobbyMode('solo')" class="py-3 rounded-2xl font-extrabold text-sm border-2 border-amber-400 bg-amber-500/20 text-amber-200 shadow-lg transition">
+        🤖 Solo vs Bots
+      </button>
+      <button id="tabOnlineBtn" onclick="switchLobbyMode('online')" class="py-3 rounded-2xl font-extrabold text-sm border-2 border-slate-700 bg-slate-900/80 text-slate-300 hover:border-cyan-400 transition">
+        🌐 Multiplayer Online
+      </button>
+    </div>
+
+    <!-- CONFIGURAÇÃO MODO SOLO -->
+    <section id="soloConfigPanel" class="bg-slate-900/85 border border-slate-700/80 rounded-2xl p-4 mb-3 shadow-xl space-y-4">
+      <div>
+        <div class="flex justify-between items-center mb-1.5">
+          <span class="text-xs font-extrabold uppercase text-slate-300">Quantidade de Jogadores (Você + Bots)</span>
+          <span id="soloCountLabel" class="text-xs font-black text-amber-400">4 Jogadores</span>
+        </div>
+        <div class="grid grid-cols-5 gap-2" id="soloPlayerCountBtns">
+          <button onclick="setSoloPlayerCount(2)" data-cnt="2" class="solo-cnt-btn py-2 rounded-xl font-black text-sm bg-slate-800 border border-slate-600">2</button>
+          <button onclick="setSoloPlayerCount(3)" data-cnt="3" class="solo-cnt-btn py-2 rounded-xl font-black text-sm bg-slate-800 border border-slate-600">3</button>
+          <button onclick="setSoloPlayerCount(4)" data-cnt="4" class="solo-cnt-btn py-2 rounded-xl font-black text-sm bg-amber-500 text-slate-950 border border-amber-300">4</button>
+          <button onclick="setSoloPlayerCount(5)" data-cnt="5" class="solo-cnt-btn py-2 rounded-xl font-black text-sm bg-slate-800 border border-slate-600">5</button>
+          <button onclick="setSoloPlayerCount(6)" data-cnt="6" class="solo-cnt-btn py-2 rounded-xl font-black text-sm bg-slate-800 border border-slate-600">6</button>
+        </div>
+        <p id="twoPlayerBombHint" class="hidden text-[11px] text-red-400 font-bold mt-1.5">💣 Modo 2 Jogadores: o baralho inicia com 5 BOMBAS garantidas!</p>
+      </div>
+
+      <div>
+        <span class="block text-xs font-extrabold uppercase text-slate-300 mb-1.5">⏱️ Tempo Máximo por Jogada</span>
+        <div class="grid grid-cols-5 gap-2" id="soloTimerBtns">
+          <button onclick="setTurnTimer(0)" data-sec="0" class="timer-btn py-2 rounded-xl font-extrabold text-xs bg-slate-800 border border-slate-600">Livre</button>
+          <button onclick="setTurnTimer(15)" data-sec="15" class="timer-btn py-2 rounded-xl font-extrabold text-xs bg-slate-800 border border-slate-600">15s</button>
+          <button onclick="setTurnTimer(30)" data-sec="30" class="timer-btn py-2 rounded-xl font-extrabold text-xs bg-cyan-500 text-slate-950 border border-cyan-300">30s</button>
+          <button onclick="setTurnTimer(45)" data-sec="45" class="timer-btn py-2 rounded-xl font-extrabold text-xs bg-slate-800 border border-slate-600">45s</button>
+          <button onclick="setTurnTimer(60)" data-sec="60" class="timer-btn py-2 rounded-xl font-extrabold text-xs bg-slate-800 border border-slate-600">60s</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONFIGURAÇÃO MODO ONLINE -->
+    <section id="onlineConfigPanel" class="hidden bg-slate-900/85 border border-cyan-700/60 rounded-2xl p-4 mb-3 shadow-xl space-y-4">
+      <div id="onlineConnectBox" class="space-y-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button onclick="createOnlineRoom()" class="py-3 px-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-slate-950 font-black text-sm shadow-lg">
+            ➕ Criar Nova Sala Online
+          </button>
+          <div class="flex gap-1.5">
+            <input id="joinRoomCodeInput" type="text" maxlength="6" placeholder="CÓDIGO" class="w-full px-3 py-2 rounded-xl bg-slate-800 border border-slate-600 text-center font-game text-base uppercase text-cyan-300 focus:outline-none focus:border-cyan-400" />
+            <button onclick="joinOnlineRoom()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm shadow">
+              Entrar
+            </button>
+          </div>
+        </div>
+        <div id="onlineStatusMsg" class="text-xs text-center font-bold text-slate-400">Crie uma sala ou digite o código de 4 a 6 letras para jogar com amigos.</div>
+      </div>
+
+      <div id="onlineRoomBox" class="hidden space-y-3">
+        <div class="flex items-center justify-between bg-slate-950/90 border border-cyan-500/40 rounded-xl p-3">
+          <div>
+            <div class="text-[10px] uppercase font-bold text-slate-400">Código da Sala</div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <span id="roomCodeDisplay" class="font-game text-2xl text-cyan-300 tracking-widest">----</span>
+              <button onclick="copyRoomCode()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-white border border-slate-600">📋 Código</button>
+              <button onclick="copyRoomInviteLink()" class="px-2.5 py-1 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-xs font-extrabold text-slate-950">🔗 Link Convite</button>
+            </div>
+          </div>
+          <button onclick="leaveOnlineRoom()" class="px-3 py-1.5 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-xs font-extrabold text-white">✕ Sair</button>
+        </div>
+
+        <div id="hostOnlineControls" class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-slate-300">Vagas na Mesa (2 a 6):</span>
+            <div class="flex items-center gap-1.5">
+              <select id="onlineMaxPlayersSelect" onchange="updateOnlineSettings()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold text-white">
+                <option value="2">2 Jogadores (5 Bombas)</option>
+                <option value="3">3 Jogadores</option>
+                <option value="4" selected>4 Jogadores</option>
+                <option value="5">5 Jogadores</option>
+                <option value="6">6 Jogadores</option>
+              </select>
+              <button onclick="addBotToOnlineRoom()" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold text-xs shadow">
+                🤖 + Bot
+              </button>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-extrabold text-slate-300">⏱️ Tempo por Turno:</span>
+            <select id="onlineTimerSelect" onchange="updateOnlineSettings()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-600 text-xs font-bold text-cyan-300">
+              <option value="0">Sem limite</option>
+              <option value="15">15 segundos</option>
+              <option value="30" selected>30 segundos</option>
+              <option value="45">45 segundos</option>
+              <option value="60">60 segundos</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <div class="text-[11px] font-bold uppercase text-slate-400 mb-1.5">Jogadores Conectados na Sala</div>
+          <div id="onlineLobbyPlayersList" class="grid grid-cols-1 sm:grid-cols-2 gap-2"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BOTÃO GUIA DE CARTAS -->
+    <div class="flex justify-center">
+      <button onclick="openRulesModal()" class="px-4 py-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-xs font-extrabold text-amber-300 shadow">
+        📖 Ver Guia das 18 Cartas & Regras
+      </button>
+    </div>
+
+    <!-- BARRA INFERIOR FIXA COM BOTÃO INICIAR PARTIDA -->
+    <div class="fixed bottom-0 left-0 right-0 z-40 bg-slate-950/95 border-t border-slate-800 p-3 backdrop-blur-md">
+      <div class="max-w-2xl mx-auto">
+        <button id="startMatchBtn" onclick="startMatchFromLobby()" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-red-600 via-amber-500 to-red-600 hover:from-red-500 hover:to-amber-400 text-slate-950 font-game text-lg sm:text-xl shadow-[0_0_25px_rgba(245,158,11,0.45)] active:scale-[0.99] transition">
+          INICIAR PARTIDA 💣
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TELA DA PARTIDA (MESA) ==================== -->
+  <div id="gameScreen" class="hidden flex-1 flex flex-col max-w-5xl w-full mx-auto px-2 sm:px-4 py-2 justify-between min-h-screen">
+    <!-- TOPO DA MESA -->
+    <header class="flex items-center justify-between gap-2 bg-slate-900/90 border border-slate-700/80 rounded-2xl px-3 py-2 shadow-lg">
+      <div class="flex items-center gap-2">
+        <button onclick="exitToLobby()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-700 text-xs font-extrabold text-slate-200 border border-slate-600">
+          ← Sair
+        </button>
+        <div id="turnDirectionBadge" class="px-2.5 py-1 rounded-xl bg-indigo-500/20 border border-indigo-400/40 text-indigo-200 text-xs font-extrabold">
+          ↻ Horário
+        </div>
+      </div>
+
+      <!-- CRONÔMETRO DO TURNO -->
+      <div id="turnTimerBox" class="hidden flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-950 border border-amber-400/50">
+        <span class="text-xs">⏱️</span>
+        <span id="turnTimerText" class="font-game text-sm text-amber-300">30s</span>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button id="onlineChatToggleBtn" onclick="toggleOnlineChatPanel()" class="hidden relative px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-xs shadow">
+          💬 Chat
+          <span id="chatUnreadDot" class="hidden absolute -top-1 -right-1 w-3 h-3 rounded-full bg-rose-500 border border-white"></span>
+        </button>
+        <button onclick="openRulesModal()" class="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-extrabold text-amber-300 border border-slate-600">
+          📖 Regras
+        </button>
+      </div>
+    </header>
+
+    <!-- PAINEL DE CHAT RÁPIDO ONLINE -->
+    <div id="onlineChatPanel" class="hidden fixed right-3 top-16 z-50 w-72 sm:w-80 bg-slate-900/95 border-2 border-cyan-500 rounded-2xl p-3 shadow-2xl animate-pop-in">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-xs font-black uppercase text-cyan-300">💬 Interação Rápida</span>
+        <button onclick="toggleOnlineChatPanel()" class="text-xs font-bold text-slate-400 hover:text-white">✕</button>
+      </div>
+      <div id="chatHistoryBox" class="max-h-28 overflow-y-auto space-y-1 mb-2 bg-slate-950/80 rounded-xl p-2 text-xs">
+        <div class="text-slate-500 text-center text-[11px]">Toque em uma frase abaixo para enviar!</div>
+      </div>
+      <div id="quickChatPhrases" class="grid grid-cols-1 gap-1 max-h-48 overflow-y-auto"></div>
+    </div>
+
+    <!-- ADVERSÁRIOS NA MESA -->
+    <section id="opponentsArea" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2 my-2"></section>
+
+    <!-- CENTRO DA MESA: BARALHO, DESCARTE E STATUS DO TURNO -->
+    <section class="flex-1 flex flex-col items-center justify-center my-1">
+      <div id="gameLogBanner" class="w-full max-w-xl text-center px-3 py-2 mb-3 rounded-2xl bg-slate-900/90 border border-slate-700 text-xs sm:text-sm font-bold text-amber-200 shadow">
+        Preparando a mesa...
+      </div>
+
+      <div class="flex items-center justify-center gap-5 sm:gap-10">
+        <!-- PILHA DE COMPRA (BARALHO) -->
+        <div class="flex flex-col items-center">
+          <button id="drawDeckBtn" onclick="onDrawDeckClick()" class="group relative w-28 h-40 sm:w-32 sm:h-44 rounded-2xl bg-gradient-to-br from-slate-800 via-indigo-950 to-slate-900 border-4 border-amber-400 shadow-[0_0_25px_rgba(245,158,11,0.35)] flex flex-col items-center justify-center active:scale-95 transition">
+            <div class="text-4xl sm:text-5xl mb-1 group-hover:scale-110 transition">💣</div>
+            <div class="font-game text-xs sm:text-sm text-amber-300">COMPRAR</div>
+            <div id="deckCountBadge" class="mt-1 px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-black text-xs">0 cartas</div>
+          </button>
+          <span id="pendingDrawsHint" class="mt-1.5 text-[11px] font-extrabold text-cyan-300">1 compra</span>
+        </div>
+
+        <!-- PILHA DE DESCARTE -->
+        <div class="flex flex-col items-center">
+          <div id="discardPileSlot" class="w-28 h-40 sm:w-32 sm:h-44 rounded-2xl border-2 border-dashed border-slate-600 bg-slate-900/50 flex items-center justify-center text-xs text-slate-500 font-bold">
+            Descarte
+          </div>
+          <span id="discardCountHint" class="mt-1.5 text-[11px] font-bold text-slate-400">0 descartadas</span>
+        </div>
+      </div>
+
+      <!-- AVISO DE BLOQUEIO DO TRAPACEIRO -->
+      <div id="trapaceiroLockBanner" class="hidden mt-2 px-3 py-1 rounded-full bg-purple-600/30 border border-purple-400 text-purple-200 text-xs font-extrabold">
+        🎭 Efeito TRAPACEIRO ativo: você não pode jogar Trapaceiro, Embaralhar ou Escolha neste turno!
+      </div>
+    </section>
+
+    <!-- ÁREA DA MÃO DO JOGADOR LOCAL -->
+    <section class="bg-slate-900/95 border-t-2 border-slate-700/90 rounded-t-3xl p-3 shadow-2xl">
+      <div class="flex items-center justify-between mb-2 px-1">
+        <div class="flex items-center gap-2">
+          <span id="myAvatarBadge" class="text-xl">😎</span>
+          <span id="myNameBadge" class="font-extrabold text-sm text-white">Você</span>
+          <span id="myTurnIndicator" class="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-slate-700 text-slate-300">Aguardando</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="playGemPairBtn" onclick="onPlayGemCombo('PAIR')" class="hidden px-2.5 py-1 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] shadow">
+            💎 Par (Roubar 1)
+          </button>
+          <button id="playGemTripleBtn" onclick="onPlayGemCombo('TRIPLE')" class="hidden px-2.5 py-1 rounded-xl bg-fuchsia-500 hover:bg-fuchsia-400 text-white font-black text-[11px] shadow">
+            🌈 Trinca (Trocar Mão)
+          </button>
+        </div>
+      </div>
+
+      <div id="myHandContainer" class="flex items-center gap-2.5 overflow-x-auto pb-2 pt-1 px-1 min-h-[168px]"></div>
+    </section>
+  </div>
+
+  <!-- ==================== MODAL INTERATIVO UNIVERSAL ==================== -->
+  <div id="actionModal" class="fixed inset-0 z-[70] hidden flex items-center justify-center bg-black/80 backdrop-blur-sm p-3">
+    <div class="bg-slate-900 border-2 border-amber-400/80 rounded-3xl max-w-lg w-full p-4 sm:p-5 shadow-2xl animate-pop-in max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-2">
+        <h3 id="actionModalTitle" class="font-game text-lg sm:text-xl text-amber-300">Ação</h3>
+        <button id="actionModalCloseBtn" onclick="closeActionModal()" class="hidden px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">✕ Cancelar</button>
+      </div>
+      <p id="actionModalDesc" class="text-xs sm:text-sm text-slate-300 mb-4 font-medium"></p>
+      <div id="actionModalBody" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL GUIA DAS 18 CARTAS ==================== -->
+  <div id="rulesModal" class="fixed inset-0 z-[80] hidden flex items-center justify-center bg-black/85 backdrop-blur-sm p-3">
+    <div class="bg-slate-900 border-2 border-slate-600 rounded-3xl max-w-3xl w-full p-4 sm:p-6 shadow-2xl max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-game text-xl text-amber-300">📖 Guia Oficial das 18 Cartas</h2>
+        <button onclick="document.getElementById('rulesModal').classList.add('hidden')" class="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-extrabold text-white">Fechar ✕</button>
+      </div>
+      <div id="rulesCardsGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-3 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL FIM DE JOGO ==================== -->
+  <div id="gameOverModal" class="fixed inset-0 z-[86] hidden flex items-center justify-center bg-black/85 backdrop-blur-md p-4">
+    <div class="bg-slate-900 border-4 border-amber-400 rounded-3xl max-w-md w-full p-6 text-center shadow-2xl animate-pop-in">
+      <div class="text-6xl mb-2">🏆</div>
+      <h2 class="font-game text-2xl sm:text-3xl text-amber-300 mb-1">FIM DE JOGO!</h2>
+      <p id="winnerAnnouncementText" class="text-base font-extrabold text-white mb-5"></p>
+      <div class="flex gap-2">
+        <button onclick="restartSameMatch()" class="flex-1 py-3 rounded-2xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-game text-sm shadow-lg">
+          JOGAR NOVAMENTE
+        </button>
+        <button onclick="exitToLobby()" class="px-4 py-3 rounded-2xl bg-slate-800 hover:bg-slate-700 text-white font-extrabold text-sm border border-slate-600">
+          Lobby
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== DEFINIÇÃO DAS 18 CARTAS OFICIAIS ====================
+    const CARDS = {
+      BOMBA: {
+        id: 'BOMBA', name: 'BOMBA', border: '#ef4444', bg1: '#dc2626', bg2: '#7f1d1d', ray: '#fbbf24',
+        desc: 'Se puxar e não tiver ANTIBOMBA, você explode e sai do jogo! (Nunca fica na mão).'
+      },
+      ANTIBOMBA: {
+        id: 'ANTIBOMBA', name: 'ANTIBOMBA', border: '#22c55e', bg1: '#16a34a', bg2: '#052e16', ray: '#4ade80',
+        desc: 'Desarma automaticamente uma BOMBA puxada e permite escondê-la onde quiser no baralho.'
+      },
+      METRALHADORA: {
+        id: 'METRALHADORA', name: 'METRALHADORA', border: '#f59e0b', bg1: '#d97706', bg2: '#451a03', ray: '#fde047',
+        desc: 'Você escolhe às cegas 1 carta para eliminar de cada adversário com >1 carta. Defensável com Anula/Espelho.'
+      },
+      ATAQUE: {
+        id: 'ATAQUE', name: 'ATAQUE', border: '#dc2626', bg1: '#b91c1c', bg2: '#450a0a', ray: '#f87171',
+        desc: 'Escolha 1 adversário: ele será obrigado a comprar 2 cartas no turno dele (não encerra sua jogada).'
+      },
+      ESPELHO: {
+        id: 'ESPELHO', name: 'ESPELHO', border: '#a855f7', bg1: '#7e22ce', bg2: '#2e1065', ray: '#e879f9',
+        desc: 'Reação instantânea: reflete de volta para o atacante qualquer ação dirigida a você.'
+      },
+      INVERTER: {
+        id: 'INVERTER', name: 'INVERTER', border: '#06b6d4', bg1: '#0284c7', bg2: '#082f49', ray: '#67e8f9',
+        desc: 'Inverte o sentido de rotação da mesa e encerra o seu turno sem comprar carta.'
+      },
+      TRAPACEIRO: {
+        id: 'TRAPACEIRO', name: 'TRAPACEIRO', border: '#9333ea', bg1: '#6b21a8', bg2: '#1e1b4b', ray: '#c084fc',
+        desc: 'Espia e reorganiza as 3 cartas do topo (sem encerrar o turno) e bloqueia o próximo jogador de alterar o baralho.'
+      },
+      PASSE_LIVRE: {
+        id: 'PASSE_LIVRE', name: 'PASSE A VEZ', border: '#eab308', bg1: '#ca8a04', bg2: '#422006', ray: '#fef08a',
+        desc: 'Encerra o seu turno imediatamente sem precisar comprar carta.'
+      },
+      GREEN_GEM: {
+        id: 'GREEN_GEM', name: 'GREEN GEM', border: '#10b981', bg1: '#059669', bg2: '#022c22', ray: '#6ee7b7',
+        desc: 'Par (2 iguais): rouba 1 carta aleatória de um adversário. Trinca (3 diferentes): troca toda a mão.'
+      },
+      BLUE_GEM: {
+        id: 'BLUE_GEM', name: 'BLUE GEM', border: '#3b82f6', bg1: '#1d4ed8', bg2: '#172554', ray: '#93c5fd',
+        desc: 'Par (2 iguais): rouba 1 carta aleatória de um adversário. Trinca (3 diferentes): troca toda a mão.'
+      },
+      RED_GEM: {
+        id: 'RED_GEM', name: 'RED GEM', border: '#ef4444', bg1: '#b91c1c', bg2: '#450a0a', ray: '#fca5a5',
+        desc: 'Par (2 iguais): rouba 1 carta aleatória de um adversário. Trinca (3 diferentes): troca toda a mão.'
+      },
+      ESCOLHA: {
+        id: 'ESCOLHA', name: 'ESCOLHA', border: '#f97316', bg1: '#ea580c', bg2: '#431407', ray: '#fdba74',
+        desc: 'Veja as 3 primeiras cartas do topo, pegue 1 para sua mão e devolva as outras 2 ao fundo do baralho.'
+      },
+      ANULA: {
+        id: 'ANULA', name: 'ANULA', border: '#0ea5e9', bg1: '#0369a1', bg2: '#0c4a6e', ray: '#7dd3fc',
+        desc: 'Reação instantânea: cancela qualquer ação adversária (Ataque, Presente, Metralhadora ou Gems).'
+      },
+      PRESENTE: {
+        id: 'PRESENTE', name: 'PRESENTE', border: '#ec4899', bg1: '#be185d', bg2: '#500724', ray: '#f9a8d4',
+        desc: 'Escolha 1 adversário: ele é obrigado a escolher 1 carta da própria mão para entregar a você.'
+      },
+      JOKER: {
+        id: 'JOKER', name: 'JOKER', border: '#facc15', bg1: '#7c3aed', bg2: '#1e1b4b', ray: '#fde047',
+        desc: 'Curinga: transforma-se em qualquer outra carta do jogo (exceto Bomba, Antibomba e Restaura).'
+      },
+      RESTAURA: {
+        id: 'RESTAURA', name: 'RESTAURA', border: '#22c55e', bg1: '#15803d', bg2: '#052e16', ray: '#86efac',
+        desc: 'Escolha 1 carta da pilha de descarte (exceto Bomba) e traga de volta para a sua mão.'
+      },
+      RAIO_X: {
+        id: 'RAIO_X', name: 'RAIO-X', border: '#8b5cf6', bg1: '#4c1d95', bg2: '#0f172a', ray: '#38bdf8',
+        desc: 'Veja secretamente as 2 primeiras cartas do topo do baralho sem alterar a ordem.'
+      },
+      EMBARALHAR: {
+        id: 'EMBARALHAR', name: 'EMBARALHÃO', border: '#eab308', bg1: '#1d4ed8', bg2: '#0f172a', ray: '#fde047',
+        desc: 'Embaralhe tudo, envie 2 do topo para o fundo/meio ou traga 2 do fundo para o topo.'
+      }
+    };
+
+    const GEM_IDS = ['GREEN_GEM', 'BLUE_GEM', 'RED_GEM'];
+    const AVATARS = ['😎', '🦊', '🤖', '👾', '🐯', '🤠', '🥷', '🧙‍♂️'];
+    const QUICK_PHRASES = [
+      'Vou ganhar de você! 😎',
+      'Já era! 😝',
+      'Cuidado com a bomba! 💣',
+      'Nem vem! 🛡️',
+      'Toma essa! 🔥',
+      'Boa jogada! 👏',
+      'Passa a vez logo! ⏱️',
+      'Fui eu não! 😇',
+      'Essa doeu! 💥',
+      'Estou preparado! 🧠'
+    ];
+
+    // ==================== SINTETIZADOR DE ÁUDIO (WEB AUDIO) ====================
+    const sfx = {
+      ctx: null,
+      play(freq, type = 'sine', duration = 0.15, vol = 0.12) {
+        try {
+          if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+          gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + duration);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start();
+          osc.stop(this.ctx.currentTime + duration);
+        } catch (e) {}
+      },
+      card() { this.play(520, 'triangle', 0.11, 0.1); },
+      draw() { this.play(380, 'sine', 0.12, 0.1); },
+      alert() { this.play(660, 'square', 0.18, 0.08); setTimeout(() => this.play(880, 'square', 0.2, 0.08), 110); },
+      defuse() { this.play(440, 'triangle', 0.15, 0.12); setTimeout(() => this.play(660, 'triangle', 0.22, 0.12), 140); },
+      boom() {
+        this.play(110, 'sawtooth', 0.45, 0.2);
+        setTimeout(() => this.play(65, 'square', 0.5, 0.2), 100);
+      }
+    };
+
+    // ==================== ESTADO GLOBAL ====================
+    const myUid = 'u_' + Math.random().toString(36).substring(2, 10);
+    const config = {
+      mode: 'solo',
+      playerName: 'Jogador',
+      avatar: '😎',
+      soloPlayers: 4,
+      turnSeconds: 30
+    };
+
+    const online = {
+      peer: null,
+      isHost: false,
+      roomCode: '',
+      hostConn: null,
+      clientConns: {},
+      maxPlayers: 4,
+      turnSeconds: 30,
+      lobbyPlayers: []
+    };
+
+    let game = null;
+    let turnTimerInterval = null;
+    let turnTimeLeft = 0;
+    let lastNotifiedTurnKey = '';
+
+    // ==================== RENDERIZAÇÃO VETORIAL DAS 18 CARTAS ====================
+    function getCardHeaderBadgeSVG(cardId) {
+      switch (cardId) {
+        case 'BOMBA':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><circle cx="11" cy="14" r="7" fill="#0f172a"/><path d="M15 8 Q18 4 21 6" stroke="#facc15" stroke-width="2" fill="none"/><circle cx="21" cy="6" r="2" fill="#fef08a"/></svg>`;
+        case 'ANTIBOMBA':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><path d="M12 2 L20 6 V12 C20 17 12 22 12 22 C12 22 4 17 4 12 V6 Z" fill="#22c55e" stroke="#fff" stroke-width="1.5"/></svg>`;
+        case 'METRALHADORA':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><rect x="4" y="6" width="3" height="12" rx="1" fill="#facc15"/><rect x="10" y="6" width="3" height="12" rx="1" fill="#facc15"/><rect x="16" y="6" width="3" height="12" rx="1" fill="#facc15"/></svg>`;
+        case 'ATAQUE':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><line x1="5" y1="5" x2="19" y2="19" stroke="#fff" stroke-width="2.5"/><line x1="19" y1="5" x2="5" y2="19" stroke="#fff" stroke-width="2.5"/></svg>`;
+        case 'ESPELHO':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><ellipse cx="12" cy="12" rx="6" ry="9" fill="#38bdf8" stroke="#facc15" stroke-width="2"/></svg>`;
+        case 'INVERTER':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><path d="M5 10 A7 7 0 0 1 19 10" stroke="#facc15" stroke-width="2.5" fill="none"/><path d="M19 14 A7 7 0 0 1 5 14" stroke="#38bdf8" stroke-width="2.5" fill="none"/></svg>`;
+        case 'TRAPACEIRO':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><path d="M3 10 Q12 7 21 10 L19 15 Q12 13 5 15 Z" fill="#fff"/><circle cx="9" cy="12" r="1.5" fill="#0f172a"/><circle cx="15" cy="12" r="1.5" fill="#0f172a"/></svg>`;
+        case 'PASSE_LIVRE':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><polygon points="4,5 12,12 4,19" fill="#facc15"/><polygon points="12,5 20,12 12,19" fill="#facc15"/></svg>`;
+        case 'GREEN_GEM':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><polygon points="7,4 17,4 21,9 12,21 3,9" fill="#4ade80"/></svg>`;
+        case 'BLUE_GEM':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><polygon points="7,4 17,4 21,9 12,21 3,9" fill="#60a5fa"/></svg>`;
+        case 'RED_GEM':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><polygon points="7,4 17,4 21,9 12,21 3,9" fill="#f87171"/></svg>`;
+        case 'ESCOLHA':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><circle cx="12" cy="12" r="8" fill="none" stroke="#ef4444" stroke-width="2.5"/><circle cx="12" cy="12" r="3" fill="#facc15"/></svg>`;
+        case 'ANULA':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><circle cx="12" cy="12" r="8" fill="none" stroke="#ef4444" stroke-width="3"/><line x1="6" y1="6" x2="18" y2="18" stroke="#ef4444" stroke-width="3"/></svg>`;
+        case 'PRESENTE':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><rect x="4" y="9" width="16" height="11" rx="2" fill="#facc15"/><rect x="10" y="6" width="4" height="14" fill="#ef4444"/></svg>`;
+        case 'JOKER':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><polygon points="3,18 6,7 12,13 18,7 21,18" fill="#facc15"/></svg>`;
+        case 'RESTAURA':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><path d="M5 12 A7 7 0 1 1 12 19" stroke="#4ade80" stroke-width="2.5" fill="none"/><polygon points="5,8 9,12 2,13" fill="#4ade80"/></svg>`;
+        case 'RAIO_X':
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><rect x="5" y="3" width="14" height="18" rx="2" fill="#0f172a" stroke="#38bdf8" stroke-width="2"/><line x1="9" y1="7" x2="9" y2="16" stroke="#bae6fd" stroke-width="1.5"/><line x1="12" y1="6" x2="12" y2="16" stroke="#bae6fd" stroke-width="1.5"/><line x1="15" y1="7" x2="15" y2="16" stroke="#bae6fd" stroke-width="1.5"/></svg>`;
+        default:
+          return `<svg viewBox="0 0 24 24" class="w-3.5 h-3.5"><rect x="6" y="5" width="9" height="13" rx="1.5" fill="#3b82f6" stroke="#fff" stroke-width="1.2"/><rect x="10" y="7" width="9" height="13" rx="1.5" fill="#1d4ed8" stroke="#facc15" stroke-width="1.2"/></svg>`;
+      }
+    }
+
+    function getCardArtSVG(cardId) {
+      switch (cardId) {
+        case 'BOMBA':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <path d="M62 24 Q75 10 86 16" stroke="#d97706" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <polygon points="86,6 89,13 97,13 91,18 93,25 86,21 79,25 81,18 75,13 83,13" fill="#fef08a"/>
+            <rect x="54" y="19" width="13" height="9" rx="2" transform="rotate(28 60 24)" fill="#334155" stroke="#94a3b8" stroke-width="1.5"/>
+            <circle cx="46" cy="58" r="31" fill="#090d16" stroke="#f97316" stroke-width="3"/>
+            <path d="M26 42 A22 22 0 0 1 44 33" stroke="#475569" stroke-width="3" fill="none" stroke-linecap="round"/>
+            <path d="M29 53 Q37 64 44 56 Z" fill="#facc15" stroke="#ef4444" stroke-width="1.2"/>
+            <path d="M63 53 Q55 64 48 56 Z" fill="#facc15" stroke="#ef4444" stroke-width="1.2"/>
+          </svg>`;
+        case 'ANTIBOMBA':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <path d="M50 8 L84 21 V50 C84 73 50 92 50 92 C50 92 16 73 16 50 V21 Z" fill="#15803d" stroke="#dcfce7" stroke-width="4"/>
+            <path d="M50 15 L77 26 V50 C77 68 50 84 50 84 C50 84 23 68 23 50 V26 Z" fill="#166534"/>
+            <circle cx="50" cy="52" r="15" fill="#090d16"/>
+            <path d="M57 38 Q63 31 68 34" stroke="#facc15" stroke-width="3" fill="none"/>
+            <circle cx="50" cy="50" r="23" fill="none" stroke="#ef4444" stroke-width="5.5"/>
+            <line x1="34" y1="34" x2="66" y2="66" stroke="#ef4444" stroke-width="5.5"/>
+          </svg>`;
+        case 'METRALHADORA':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <g transform="rotate(-26 50 52)">
+              <rect x="14" y="40" width="56" height="22" rx="4" fill="#0f172a" stroke="#94a3b8" stroke-width="2.5"/>
+              <rect x="24" y="34" width="16" height="8" rx="2" fill="#475569"/>
+              <line x1="38" y1="45" x2="74" y2="45" stroke="#e2e8f0" stroke-width="3"/>
+              <line x1="38" y1="51" x2="74" y2="51" stroke="#cbd5e1" stroke-width="3"/>
+              <line x1="38" y1="57" x2="74" y2="57" stroke="#94a3b8" stroke-width="3"/>
+              <polygon points="75,51 97,37 90,51 98,64" fill="#fef08a" stroke="#f97316" stroke-width="1.5"/>
+            </g>
+            <rect x="18" y="20" width="11" height="4.5" rx="2" fill="#facc15" stroke="#92400e" stroke-width="1" transform="rotate(24 23 22)"/>
+            <rect x="34" y="14" width="11" height="4.5" rx="2" fill="#facc15" stroke="#92400e" stroke-width="1" transform="rotate(-18 39 16)"/>
+            <rect x="62" y="75" width="11" height="4.5" rx="2" fill="#facc15" stroke="#92400e" stroke-width="1" transform="rotate(-14 67 77)"/>
+            <rect x="44" y="81" width="11" height="4.5" rx="2" fill="#facc15" stroke="#92400e" stroke-width="1" transform="rotate(32 49 83)"/>
+          </svg>`;
+        case 'ATAQUE':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <g stroke="#0f172a" stroke-width="2.5" stroke-linejoin="round">
+              <polygon points="20,14 31,14 78,73 69,80" fill="#f8fafc"/>
+              <line x1="25" y1="16" x2="73" y2="76" stroke="#94a3b8" stroke-width="2"/>
+              <polygon points="80,14 69,14 22,73 31,80" fill="#e2e8f0"/>
+              <line x1="75" y1="16" x2="27" y2="76" stroke="#64748b" stroke-width="2"/>
+              <rect x="59" y="64" width="24" height="7" rx="3" transform="rotate(-40 71 67)" fill="#f59e0b"/>
+              <rect x="17" y="64" width="24" height="7" rx="3" transform="rotate(40 29 67)" fill="#f59e0b"/>
+              <circle cx="80" cy="79" r="4" fill="#d97706"/>
+              <circle cx="20" cy="79" r="4" fill="#d97706"/>
+            </g>
+          </svg>`;
+        case 'ESPELHO':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <rect x="24" y="12" width="52" height="76" rx="24" fill="#facc15" stroke="#854d0e" stroke-width="4"/>
+            <circle cx="50" cy="12" r="5" fill="#fde047" stroke="#854d0e" stroke-width="2"/>
+            <circle cx="50" cy="88" r="5" fill="#fde047" stroke="#854d0e" stroke-width="2"/>
+            <rect x="32" y="20" width="36" height="60" rx="17" fill="#0284c7" stroke="#fef08a" stroke-width="2.5"/>
+            <polygon points="36,36 56,22 64,28 36,48" fill="#bae6fd" opacity="0.85"/>
+            <line x1="40" y1="56" x2="62" y2="41" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+          </svg>`;
+        case 'INVERTER':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <path d="M22 38 C30 14 68 14 77 33 L87 26 L81 48 L59 44 L68 37 C59 24 37 24 31 42 Z" fill="#facc15" stroke="#713f12" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M78 62 C70 86 32 86 23 67 L13 74 L19 52 L41 56 L32 63 C41 76 63 76 69 58 Z" fill="#38bdf8" stroke="#0c4a6e" stroke-width="2.5" stroke-linejoin="round"/>
+          </svg>`;
+        case 'TRAPACEIRO':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <path d="M18 36 Q50 4 82 36 Q66 30 50 38 Q34 30 18 36 Z" fill="#9333ea" stroke="#facc15" stroke-width="2.5"/>
+            <path d="M40 34 Q50 10 60 34 Z" fill="#facc15"/>
+            <circle cx="16" cy="36" r="5" fill="#facc15"/>
+            <circle cx="84" cy="36" r="5" fill="#facc15"/>
+            <circle cx="50" cy="50" r="19" fill="#fde68a" stroke="#0f172a" stroke-width="2"/>
+            <path d="M32 46 Q50 40 68 46 L65 55 Q50 51 35 55 Z" fill="#0f172a"/>
+            <circle cx="43" cy="49" r="2.5" fill="#ffffff"/>
+            <circle cx="57" cy="49" r="2.5" fill="#ffffff"/>
+            <path d="M39 60 Q50 69 61 60" stroke="#0f172a" stroke-width="3" fill="none" stroke-linecap="round"/>
+            <rect x="36" y="68" width="12" height="18" rx="2" transform="rotate(-12 42 77)" fill="#3b82f6" stroke="#fff" stroke-width="1.5"/>
+            <rect x="46" y="67" width="12" height="18" rx="2" fill="#2563eb" stroke="#fff" stroke-width="1.5"/>
+            <rect x="55" y="68" width="12" height="18" rx="2" transform="rotate(12 61 77)" fill="#1d4ed8" stroke="#fff" stroke-width="1.5"/>
+          </svg>`;
+        case 'PASSE_LIVRE':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <polygon points="16,22 52,50 16,78" fill="#facc15" stroke="#fef08a" stroke-width="3.5" stroke-linejoin="round"/>
+            <polygon points="48,22 86,50 48,78" fill="#f59e0b" stroke="#fef08a" stroke-width="3.5" stroke-linejoin="round"/>
+          </svg>`;
+        case 'GREEN_GEM':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <polygon points="30,18 70,18 88,41 50,86 12,41" fill="#10b981" stroke="#d1fae5" stroke-width="3.5" stroke-linejoin="round"/>
+            <polygon points="30,18 70,18 50,41" fill="#6ee7b7"/>
+            <polygon points="12,41 30,18 50,41" fill="#34d399"/>
+            <polygon points="50,41 88,41 50,86" fill="#047857"/>
+            <polygon points="33,41 67,41 50,86" fill="#059669"/>
+          </svg>`;
+        case 'BLUE_GEM':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <polygon points="30,18 70,18 88,41 50,86 12,41" fill="#3b82f6" stroke="#dbeafe" stroke-width="3.5" stroke-linejoin="round"/>
+            <polygon points="30,18 70,18 50,41" fill="#93c5fd"/>
+            <polygon points="12,41 30,18 50,41" fill="#60a5fa"/>
+            <polygon points="50,41 88,41 50,86" fill="#1d4ed8"/>
+            <polygon points="33,41 67,41 50,86" fill="#2563eb"/>
+          </svg>`;
+        case 'RED_GEM':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <polygon points="30,18 70,18 88,41 50,86 12,41" fill="#ef4444" stroke="#fee2e2" stroke-width="3.5" stroke-linejoin="round"/>
+            <polygon points="30,18 70,18 50,41" fill="#fca5a5"/>
+            <polygon points="12,41 30,18 50,41" fill="#f87171"/>
+            <polygon points="50,41 88,41 50,86" fill="#991b1b"/>
+            <polygon points="33,41 67,41 50,86" fill="#dc2626"/>
+          </svg>`;
+        case 'ESCOLHA':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <rect x="45" y="16" width="10" height="72" rx="3" fill="#92400e" stroke="#451a03" stroke-width="2"/>
+            <polygon points="12,30 55,30 55,48 12,48 4,39" fill="#0284c7" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+            <polygon points="88,50 45,50 45,68 88,68 96,59" fill="#ea580c" stroke="#ffffff" stroke-width="2.5" stroke-linejoin="round"/>
+            <text x="28" y="44" fill="#fff" font-size="15" font-weight="900">?</text>
+            <text x="63" y="64" fill="#fff" font-size="15" font-weight="900">?</text>
+          </svg>`;
+        case 'ANULA':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <circle cx="50" cy="50" r="34" fill="none" stroke="#ef4444" stroke-width="12"/>
+            <line x1="26" y1="26" x2="74" y2="74" stroke="#ef4444" stroke-width="12"/>
+            <circle cx="50" cy="50" r="34" fill="none" stroke="#ffffff" stroke-width="2"/>
+          </svg>`;
+        case 'PRESENTE':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <rect x="20" y="38" width="60" height="48" rx="6" fill="#facc15" stroke="#854d0e" stroke-width="3"/>
+            <rect x="16" y="29" width="68" height="13" rx="4" fill="#fde047" stroke="#854d0e" stroke-width="2.5"/>
+            <rect x="44" y="29" width="12" height="57" fill="#ef4444"/>
+            <path d="M50 29 C30 9 18 25 44 29 Z" fill="#ef4444" stroke="#991b1b" stroke-width="1.5"/>
+            <path d="M50 29 C70 9 82 25 56 29 Z" fill="#ef4444" stroke="#991b1b" stroke-width="1.5"/>
+          </svg>`;
+        case 'JOKER':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <path d="M20 68 Q14 28 36 45 Q50 12 64 45 Q86 28 80 68 Z" fill="#9333ea" stroke="#facc15" stroke-width="3"/>
+            <path d="M20 68 Q14 28 36 45 L42 68 Z" fill="#facc15"/>
+            <path d="M80 68 Q86 28 64 45 L58 68 Z" fill="#3b82f6"/>
+            <rect x="20" y="66" width="60" height="11" rx="5" fill="#facc15" stroke="#854d0e" stroke-width="2"/>
+            <circle cx="18" cy="31" r="5.5" fill="#ef4444" stroke="#fff" stroke-width="1.5"/>
+            <circle cx="50" cy="17" r="5.5" fill="#22c55e" stroke="#fff" stroke-width="1.5"/>
+            <circle cx="82" cy="31" r="5.5" fill="#facc15" stroke="#fff" stroke-width="1.5"/>
+          </svg>`;
+        case 'RESTAURA':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <rect x="32" y="32" width="26" height="36" rx="4" transform="rotate(-12 45 50)" fill="#3b82f6" stroke="#fff" stroke-width="2"/>
+            <rect x="42" y="34" width="26" height="36" rx="4" transform="rotate(8 55 52)" fill="#1d4ed8" stroke="#fff" stroke-width="2"/>
+            <path d="M22 38 A31 31 0 0 1 78 34 L85 25 L84 45 L64 42 L71 37 A22 22 0 0 0 29 42 Z" fill="#4ade80" stroke="#14532d" stroke-width="1.5"/>
+            <path d="M78 62 A31 31 0 0 1 22 66 L15 75 L16 55 L36 58 L29 63 A22 22 0 0 0 71 58 Z" fill="#4ade80" stroke="#14532d" stroke-width="1.5"/>
+          </svg>`;
+        case 'RAIO_X':
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <rect x="20" y="14" width="60" height="72" rx="9" fill="#090d16" stroke="#38bdf8" stroke-width="4"/>
+            <rect x="43" y="54" width="14" height="20" rx="5" fill="#bae6fd"/>
+            <line x1="34" y1="30" x2="34" y2="52" stroke="#e0f2fe" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="44" y1="23" x2="44" y2="52" stroke="#e0f2fe" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="56" y1="23" x2="56" y2="52" stroke="#e0f2fe" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="66" y1="30" x2="66" y2="52" stroke="#e0f2fe" stroke-width="4.5" stroke-linecap="round"/>
+          </svg>`;
+        case 'EMBARALHAR':
+        default:
+          return `<svg viewBox="0 0 100 100" class="w-full h-full drop-shadow-lg">
+            <rect x="24" y="34" width="24" height="34" rx="4" transform="rotate(-16 36 51)" fill="#2563eb" stroke="#fff" stroke-width="2"/>
+            <rect x="38" y="33" width="24" height="34" rx="4" fill="#1d4ed8" stroke="#fff" stroke-width="2"/>
+            <rect x="52" y="34" width="24" height="34" rx="4" transform="rotate(16 64 51)" fill="#1e40af" stroke="#fff" stroke-width="2"/>
+            <path d="M20 28 Q50 8 80 27 L87 20 L84 40 L64 36 L71 31 Q50 16 27 33 Z" fill="#facc15" stroke="#854d0e" stroke-width="1.5"/>
+            <path d="M80 72 Q50 92 20 73 L13 80 L16 60 L36 64 L29 69 Q50 84 73 67 Z" fill="#facc15" stroke="#854d0e" stroke-width="1.5"/>
+          </svg>`;
+      }
+    }
+
+    function renderCardHTML(cardId, countBadge = 1, small = false) {
+      const c = CARDS[cardId] || CARDS.BOMBA;
+      const badgeHTML = countBadge > 1
+        ? `<div class="absolute -top-2 -right-2 z-20 px-2 py-0.5 rounded-full bg-amber-400 border-2 border-slate-950 text-slate-950 font-black text-xs shadow-lg">×${countBadge}</div>`
+        : '';
+      return `
+        <div class="relative w-full h-full rounded-2xl p-1.5 flex flex-col justify-between overflow-hidden shadow-xl select-none"
+             style="background: repeating-conic-gradient(from 0deg at 50% 56%, ${c.ray}44 0deg 10deg, transparent 10deg 20deg), radial-gradient(circle at 50% 56%, ${c.ray} 0%, ${c.bg1} 45%, ${c.bg2} 100%); border: 3px solid ${c.border}; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,0.28);">
+          ${badgeHTML}
+          <div class="flex items-center gap-1 bg-slate-950/90 border border-white/30 rounded-full pl-0.5 pr-1.5 py-0.5 z-10 shadow">
+            <span class="w-4 h-4 rounded-full flex items-center justify-center shrink-0 border border-white/40" style="background:${c.bg1}">
+              ${getCardHeaderBadgeSVG(cardId)}
+            </span>
+            <span class="card-tilt text-[9px] sm:text-[10px] text-white truncate uppercase">${c.name}</span>
+          </div>
+          <div class="flex-1 flex items-center justify-center p-1 z-10">
+            ${getCardArtSVG(cardId)}
+          </div>
+        </div>
+      `;
+    }
+
+    // ==================== UTILITÁRIOS DE UI & LOBBY ====================
+    function showToast(msg) {
+      const el = document.getElementById('toastBanner');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    function showYourTurnAlert() {
+      const el = document.getElementById('yourTurnBanner');
+      el.classList.remove('hidden');
+      sfx.alert();
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function initLobbyUI() {
+      const avatarBox = document.getElementById('avatarPicker');
+      avatarBox.innerHTML = '';
+      AVATARS.forEach(av => {
+        const b = document.createElement('button');
+        b.textContent = av;
+        b.className = `w-9 h-9 rounded-xl text-lg flex items-center justify-center border transition ${config.avatar === av ? 'bg-amber-500/30 border-amber-400 scale-105' : 'bg-slate-800 border-slate-700'}`;
+        b.onclick = () => {
+          config.avatar = av;
+          initLobbyUI();
+          if (config.mode === 'online' && online.roomCode) syncMyProfileToOnline();
+        };
+        avatarBox.appendChild(b);
+      });
+
+      const rulesGrid = document.getElementById('rulesCardsGrid');
+      rulesGrid.innerHTML = Object.keys(CARDS).map(id => {
+        const c = CARDS[id];
+        return `
+          <div class="flex items-center gap-3 bg-slate-800/80 border border-slate-700 rounded-2xl p-2.5">
+            <div class="w-16 h-24 shrink-0">${renderCardHTML(id)}</div>
+            <div>
+              <div class="font-extrabold text-sm text-amber-300">${c.name}</div>
+              <p class="text-xs text-slate-300 leading-snug mt-0.5">${c.desc}</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      const chatPhrasesBox = document.getElementById('quickChatPhrases');
+      chatPhrasesBox.innerHTML = QUICK_PHRASES.map(phrase => `
+        <button onclick="sendQuickChat('${phrase.replace(/'/g, "\\'")}')" class="text-left px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-cyan-600 hover:text-slate-950 text-xs font-bold text-slate-200 transition">
+          ${phrase}
+        </button>
+      `).join('');
+    }
+
+    function openRulesModal() {
+      document.getElementById('rulesModal').classList.remove('hidden');
+    }
+
+    function switchLobbyMode(mode) {
+      config.mode = mode;
+      const soloBtn = document.getElementById('tabSoloBtn');
+      const onlineBtn = document.getElementById('tabOnlineBtn');
+      const soloPanel = document.getElementById('soloConfigPanel');
+      const onlinePanel = document.getElementById('onlineConfigPanel');
+
+      if (mode === 'solo') {
+        soloBtn.className = 'py-3 rounded-2xl font-extrabold text-sm border-2 border-amber-400 bg-amber-500/20 text-amber-200 shadow-lg transition';
+        onlineBtn.className = 'py-3 rounded-2xl font-extrabold text-sm border-2 border-slate-700 bg-slate-900/80 text-slate-300 hover:border-cyan-400 transition';
+        soloPanel.classList.remove('hidden');
+        onlinePanel.classList.add('hidden');
+      } else {
+        onlineBtn.className = 'py-3 rounded-2xl font-extrabold text-sm border-2 border-cyan-400 bg-cyan-500/20 text-cyan-200 shadow-lg transition';
+        soloBtn.className = 'py-3 rounded-2xl font-extrabold text-sm border-2 border-slate-700 bg-slate-900/80 text-slate-300 hover:border-amber-400 transition';
+        onlinePanel.classList.remove('hidden');
+        soloPanel.classList.add('hidden');
+      }
+    }
+
+    function setSoloPlayerCount(cnt) {
+      config.soloPlayers = cnt;
+      document.getElementById('soloCountLabel').textContent = `${cnt} Jogadores`;
+      document.querySelectorAll('.solo-cnt-btn').forEach(btn => {
+        const active = Number(btn.dataset.cnt) === cnt;
+        btn.className = active
+          ? 'solo-cnt-btn py-2 rounded-xl font-black text-sm bg-amber-500 text-slate-950 border border-amber-300'
+          : 'solo-cnt-btn py-2 rounded-xl font-black text-sm bg-slate-800 border border-slate-600';
+      });
+      document.getElementById('twoPlayerBombHint').classList.toggle('hidden', cnt !== 2);
+    }
+
+    function setTurnTimer(sec) {
+      config.turnSeconds = sec;
+      document.querySelectorAll('.timer-btn').forEach(btn => {
+        const active = Number(btn.dataset.sec) === sec;
+        btn.className = active
+          ? 'timer-btn py-2 rounded-xl font-extrabold text-xs bg-cyan-500 text-slate-950 border border-cyan-300'
+          : 'timer-btn py-2 rounded-xl font-extrabold text-xs bg-slate-800 border border-slate-600';
+      });
+    }
+
+    // ==================== MULTIPLAYER ONLINE (PEERJS WEBRTC) ====================
+    const PEER_OPTIONS = {
+      debug: 1,
+      config: {
+        iceServers: [
+          { urls: 'stun:stun.l.google.com:19302' },
+          { urls: 'stun:stun1.l.google.com:19302' },
+          { urls: 'stun:stun2.l.google.com:19302' },
+          { urls: 'stun:stun3.l.google.com:19302' },
+          { urls: 'stun:stun4.l.google.com:19302' }
+        ]
+      }
+    };
+    const ROOM_PREFIX = 'bomb-oficial-v2-';
+
+    function getMyName() {
+      const val = document.getElementById('playerNameInput').value.trim();
+      config.playerName = val || 'Jogador';
+      return config.playerName;
+    }
+
+    function createOnlineRoom(customCode = null) {
+      getMyName();
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      const code = customCode || Array.from({ length: 5 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+      const statusEl = document.getElementById('onlineStatusMsg');
+      statusEl.textContent = '⏳ Abrindo sala online...';
+      statusEl.className = 'text-xs text-center font-bold text-amber-300';
+
+      if (online.peer) { try { online.peer.destroy(); } catch (e) {} }
+      const peerId = ROOM_PREFIX + code;
+      const peer = new Peer(peerId, PEER_OPTIONS);
+
+      peer.on('open', () => {
+        online.peer = peer;
+        online.isHost = true;
+        online.roomCode = code;
+        online.clientConns = {};
+        online.maxPlayers = Number(document.getElementById('onlineMaxPlayersSelect').value) || 4;
+        online.turnSeconds = Number(document.getElementById('onlineTimerSelect').value) || 30;
+        online.lobbyPlayers = [{ uid: myUid, name: config.playerName, avatar: config.avatar, isBot: false }];
+
+        document.getElementById('onlineConnectBox').classList.add('hidden');
+        document.getElementById('onlineRoomBox').classList.remove('hidden');
+        document.getElementById('hostOnlineControls').classList.remove('hidden');
+        document.getElementById('roomCodeDisplay').textContent = code;
+        renderOnlineLobby();
+        showToast(`🟢 Sala ${code} criada! Envie o código ou o Link Convite.`);
+
+        clearInterval(online._keepAlive);
+        online._keepAlive = setInterval(() => {
+          if (online.peer && online.peer.disconnected && !online.peer.destroyed) {
+            try { online.peer.reconnect(); } catch (e) {}
+          }
+        }, 5000);
+      });
+
+      peer.on('connection', conn => {
+        conn.on('open', () => {
+          conn.send({
+            type: 'LOBBY_SYNC',
+            lobbyPlayers: online.lobbyPlayers,
+            maxPlayers: online.maxPlayers,
+            turnSeconds: online.turnSeconds
+          });
+        });
+        conn.on('data', data => handleHostReceivedData(conn, data));
+        conn.on('close', () => {
+          const leftUid = Object.keys(online.clientConns).find(k => online.clientConns[k] === conn);
+          if (leftUid) {
+            delete online.clientConns[leftUid];
+            online.lobbyPlayers = online.lobbyPlayers.filter(p => p.uid !== leftUid);
+            broadcastLobby();
+          }
+        });
+      });
+
+      peer.on('error', err => {
+        if (err.type === 'unavailable-id') {
+          createOnlineRoom();
+          return;
+        }
+        statusEl.textContent = '⚠️ Falha na rede ao abrir sala (' + err.type + '). Tente novamente.';
+        statusEl.className = 'text-xs text-center font-bold text-rose-400';
+      });
+    }
+
+    function joinOnlineRoom() {
+      getMyName();
+      const raw = document.getElementById('joinRoomCodeInput').value.trim().toUpperCase();
+      const code = raw.replace(/[^A-Z0-9]/g, '');
+      if (code.length < 4) {
+        showToast('Digite o código válido da sala!');
+        return;
+      }
+      const statusEl = document.getElementById('onlineStatusMsg');
+      statusEl.textContent = `⏳ Conectando à sala ${code}...`;
+      statusEl.className = 'text-xs text-center font-bold text-amber-300';
+
+      if (online.peer) { try { online.peer.destroy(); } catch (e) {} }
+      const peer = new Peer(PEER_OPTIONS);
+      let connectedOk = false;
+
+      const connectTimeout = setTimeout(() => {
+        if (!connectedOk) {
+          statusEl.textContent = `❌ Tempo esgotado para achar a sala "${code}". Verifique se o anfitrião está com a sala aberta na tela.`;
+          statusEl.className = 'text-xs text-center font-bold text-rose-400';
+          try { peer.destroy(); } catch (e) {}
+        }
+      }, 12000);
+
+      peer.on('open', () => {
+        const conn = peer.connect(ROOM_PREFIX + code, { reliable: true, serialization: 'json' });
+        conn.on('open', () => {
+          connectedOk = true;
+          clearTimeout(connectTimeout);
+          online.peer = peer;
+          online.isHost = false;
+          online.roomCode = code;
+          online.hostConn = conn;
+
+          document.getElementById('onlineConnectBox').classList.add('hidden');
+          document.getElementById('onlineRoomBox').classList.remove('hidden');
+          document.getElementById('hostOnlineControls').classList.add('hidden');
+          document.getElementById('roomCodeDisplay').textContent = code;
+
+          conn.send({ type: 'JOIN_REQ', uid: myUid, name: config.playerName, avatar: config.avatar });
+          showToast(`🟢 Conectado à sala ${code}!`);
+        });
+
+        conn.on('data', data => handleClientReceivedData(data));
+        conn.on('close', () => {
+          showToast('🔌 Conexão com o anfitrião encerrada.');
+          leaveOnlineRoom();
+        });
+        conn.on('error', () => {
+          if (!connectedOk) {
+            clearTimeout(connectTimeout);
+            statusEl.textContent = `❌ Não foi possível conectar à sala "${code}".`;
+            statusEl.className = 'text-xs text-center font-bold text-rose-400';
+          }
+        });
+      });
+
+      peer.on('error', err => {
+        clearTimeout(connectTimeout);
+        if (err.type === 'peer-unavailable') {
+          statusEl.textContent = `❌ Sala "${code}" não encontrada. Peça ao anfitrião para manter a tela aberta e confira o código.`;
+        } else {
+          statusEl.textContent = `❌ Erro de conexão (${err.type}). Verifique sua internet e tente novamente.`;
+        }
+        statusEl.className = 'text-xs text-center font-bold text-rose-400';
+      });
+    }
+
+    function leaveOnlineRoom() {
+      clearInterval(online._keepAlive);
+      if (online.peer) { try { online.peer.destroy(); } catch (e) {} }
+      online.peer = null;
+      online.isHost = false;
+      online.roomCode = '';
+      online.hostConn = null;
+      online.clientConns = {};
+      online.lobbyPlayers = [];
+      document.getElementById('onlineConnectBox').classList.remove('hidden');
+      document.getElementById('onlineRoomBox').classList.add('hidden');
+      document.getElementById('onlineStatusMsg').textContent = 'Crie uma sala ou digite o código para jogar com amigos.';
+    }
+
+    function copyRoomCode() {
+      if (!online.roomCode) return;
+      const inp = document.createElement('input');
+      inp.value = online.roomCode;
+      document.body.appendChild(inp);
+      inp.select();
+      document.execCommand('copy');
+      document.body.removeChild(inp);
+      showToast(`📋 Código ${online.roomCode} copiado!`);
+    }
+
+    function copyRoomInviteLink() {
+      if (!online.roomCode) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('sala', online.roomCode);
+      const inp = document.createElement('input');
+      inp.value = url.toString();
+      document.body.appendChild(inp);
+      inp.select();
+      document.execCommand('copy');
+      document.body.removeChild(inp);
+      showToast(`🔗 Link da sala ${online.roomCode} copiado! Envie para seus amigos.`);
+    }
+
+    function joinOnlineRoom(attempt = 1) {
+      getMyName();
+      const raw = document.getElementById('joinRoomCodeInput').value.trim().toUpperCase();
+      const code = raw.replace(/[^A-Z0-9]/g, '');
+      if (code.length < 4) {
+        showToast('Digite o código válido da sala!');
+        return;
+      }
+      const statusEl = document.getElementById('onlineStatusMsg');
+      statusEl.textContent = attempt > 1
+        ? `⏳ Tentando novamente (${attempt}/3) conectar à sala ${code}...`
+        : `⏳ Conectando à sala ${code}...`;
+      statusEl.className = 'text-xs text-center font-bold text-amber-300';
+
+      if (online.peer) { try { online.peer.destroy(); } catch (e) {} }
+      const peer = new Peer(PEER_OPTIONS);
+      let connectedOk = false;
+
+      const retryOrFail = (reasonText) => {
+        if (connectedOk) return;
+        try { peer.destroy(); } catch (e) {}
+        if (attempt < 3) {
+          setTimeout(() => joinOnlineRoom(attempt + 1), 1200);
+        } else {
+          statusEl.textContent = reasonText;
+          statusEl.className = 'text-xs text-center font-bold text-rose-400';
+        }
+      };
+
+      const connectTimeout = setTimeout(() => {
+        retryOrFail(`❌ Tempo esgotado para achar a sala "${code}". Peça ao anfitrião para manter a tela do jogo aberta.`);
+      }, 6500);
+
+      peer.on('open', () => {
+        const conn = peer.connect(ROOM_PREFIX + code, { reliable: true, serialization: 'json' });
+        conn.on('open', () => {
+          connectedOk = true;
+          clearTimeout(connectTimeout);
+          online.peer = peer;
+          online.isHost = false;
+          online.roomCode = code;
+          online.hostConn = conn;
+
+          document.getElementById('onlineConnectBox').classList.add('hidden');
+          document.getElementById('onlineRoomBox').classList.remove('hidden');
+          document.getElementById('hostOnlineControls').classList.add('hidden');
+          document.getElementById('roomCodeDisplay').textContent = code;
+
+          conn.send({ type: 'JOIN_REQ', uid: myUid, name: config.playerName, avatar: config.avatar });
+          showToast(`🟢 Conectado à sala ${code}!`);
+        });
+
+        conn.on('data', data => handleClientReceivedData(data));
+        conn.on('close', () => {
+          if (connectedOk) {
+            showToast('🔌 Conexão com o anfitrião encerrada.');
+            leaveOnlineRoom();
+          }
+        });
+        conn.on('error', () => {
+          clearTimeout(connectTimeout);
+          retryOrFail(`❌ Não foi possível conectar à sala "${code}".`);
+        });
+      });
+
+      peer.on('error', err => {
+        clearTimeout(connectTimeout);
+        if (err.type === 'peer-unavailable') {
+          retryOrFail(`❌ Sala "${code}" não encontrada. Verifique o código e se o anfitrião está com a sala aberta.`);
+        } else {
+          retryOrFail(`❌ Erro de rede (${err.type}). Verifique sua conexão e tente novamente.`);
+        }
+      });
+    }
+
+    function leaveOnlineRoom() {
+      clearInterval(online._keepAlive);
+      if (online.peer) { try { online.peer.destroy(); } catch (e) {} }
+      online.peer = null;
+      online.isHost = false;
+      online.roomCode = '';
+      online.hostConn = null;
+      online.clientConns = {};
+      online.lobbyPlayers = [];
+      document.getElementById('onlineConnectBox').classList.remove('hidden');
+      document.getElementById('onlineRoomBox').classList.add('hidden');
+      document.getElementById('onlineStatusMsg').textContent = 'Crie uma sala ou digite o código para jogar com amigos.';
+    }
+
+    function copyRoomCode() {
+      if (!online.roomCode) return;
+      const inp = document.createElement('input');
+      inp.value = online.roomCode;
+      document.body.appendChild(inp);
+      inp.select();
+      document.execCommand('copy');
+      document.body.removeChild(inp);
+      showToast(`📋 Código ${online.roomCode} copiado!`);
+    }
+
+    function copyRoomInviteLink() {
+      if (!online.roomCode) return;
+      const url = new URL(window.location.href);
+      url.searchParams.set('sala', online.roomCode);
+      const inp = document.createElement('input');
+      inp.value = url.toString();
+      document.body.appendChild(inp);
+      inp.select();
+      document.execCommand('copy');
+      document.body.removeChild(inp);
+      showToast(`🔗 Link da sala ${online.roomCode} copiado! Envie para seus amigos.`);
+    }
+
+    function updateOnlineSettings() {
+      if (!online.isHost) return;
+      online.maxPlayers = Number(document.getElementById('onlineMaxPlayersSelect').value) || 4;
+      online.turnSeconds = Number(document.getElementById('onlineTimerSelect').value) || 30;
+      broadcastLobby();
+    }
+
+    function addBotToOnlineRoom() {
+      if (!online.isHost) return;
+      if (online.lobbyPlayers.length >= online.maxPlayers) {
+        showToast('A sala já atingiu o limite máximo selecionado!');
+        return;
+      }
+      const botNum = online.lobbyPlayers.filter(p => p.isBot).length + 1;
+      online.lobbyPlayers.push({
+        uid: 'bot_' + Math.random().toString(36).substring(2, 7),
+        name: `Bot ${botNum}`,
+        avatar: '🤖',
+        isBot: true
+      });
+      broadcastLobby();
+    }
+
+    function removeBotFromOnlineRoom(botUid) {
+      if (!online.isHost) return;
+      online.lobbyPlayers = online.lobbyPlayers.filter(p => p.uid !== botUid);
+      broadcastLobby();
+    }
+
+    function syncMyProfileToOnline() {
+      getMyName();
+      if (online.isHost) {
+        const me = online.lobbyPlayers.find(p => p.uid === myUid);
+        if (me) { me.name = config.playerName; me.avatar = config.avatar; }
+        broadcastLobby();
+      } else if (online.hostConn) {
+        online.hostConn.send({ type: 'UPDATE_PROFILE', uid: myUid, name: config.playerName, avatar: config.avatar });
+      }
+    }
+
+    function renderOnlineLobby() {
+      const box = document.getElementById('onlineLobbyPlayersList');
+      box.innerHTML = online.lobbyPlayers.map(p => `
+        <div class="flex items-center justify-between bg-slate-800 border border-slate-700 rounded-xl px-3 py-2">
+          <div class="flex items-center gap-2">
+            <span class="text-lg">${p.avatar}</span>
+            <span class="text-xs font-extrabold text-white">${p.name}</span>
+          </div>
+          ${p.isBot && online.isHost
+            ? `<button onclick="removeBotFromOnlineRoom('${p.uid}')" class="text-xs text-rose-400 font-bold hover:text-rose-300">✕</button>`
+            : `<span class="text-[10px] font-bold text-cyan-300">${p.isBot ? 'BOT' : 'ONLINE'}</span>`
+          }
+        </div>
+      `).join('');
+    }
+
+    function broadcastLobby() {
+      renderOnlineLobby();
+      sendNetworkMessage({
+        type: 'LOBBY_SYNC',
+        lobbyPlayers: online.lobbyPlayers,
+        maxPlayers: online.maxPlayers,
+        turnSeconds: online.turnSeconds
+      });
+    }
+
+    function sendNetworkMessage(msg) {
+      if (!online.isHost) return;
+      Object.values(online.clientConns).forEach(conn => {
+        if (conn && conn.open) conn.send(msg);
+      });
+    }
+
+    function sendToHost(msg) {
+      if (online.hostConn && online.hostConn.open) {
+        online.hostConn.send(msg);
+      }
+    }
+
+    function broadcastState() {
+      if (!online.isHost || !game) return;
+      sendNetworkMessage({ type: 'GAME_STATE', state: game });
+    }
+
+    // ==================== INICIALIZAÇÃO DA PARTIDA ====================
+    function startMatchFromLobby() {
+      getMyName();
+      if (config.mode === 'online') {
+        if (!online.roomCode) {
+          showToast('Crie ou entre em uma sala online primeiro!');
+          return;
+        }
+        if (!online.isHost) {
+          showToast('Aguardando o anfitrião iniciar a partida...');
+          return;
+        }
+        while (online.lobbyPlayers.length < Math.max(2, online.maxPlayers)) {
+          const botNum = online.lobbyPlayers.filter(p => p.isBot).length + 1;
+          online.lobbyPlayers.push({
+            uid: 'bot_' + Math.random().toString(36).substring(2, 7),
+            name: `Bot ${botNum}`,
+            avatar: '🤖',
+            isBot: true
+          });
+        }
+        initGameSession(online.lobbyPlayers, online.turnSeconds);
+        broadcastState();
+      } else {
+        const players = [{ uid: myUid, name: config.playerName, avatar: config.avatar, isBot: false }];
+        for (let i = 1; i < config.soloPlayers; i++) {
+          players.push({
+            uid: 'bot_' + i,
+            name: `Bot ${i}`,
+            avatar: AVATARS[i % AVATARS.length],
+            isBot: true
+          });
+        }
+        initGameSession(players, config.turnSeconds);
+      }
+    }
+
+    function restartSameMatch() {
+      document.getElementById('gameOverModal').classList.add('hidden');
+      if (config.mode === 'online' && !online.isHost) {
+        showToast('Aguardando o anfitrião reiniciar...');
+        return;
+      }
+      const roster = game.players.map(p => ({ uid: p.uid, name: p.name, avatar: p.avatar, isBot: p.isBot }));
+      initGameSession(roster, game.turnSeconds);
+      if (config.mode === 'online') broadcastState();
+    }
+
+    function exitToLobby() {
+      clearInterval(turnTimerInterval);
+      game = null;
+      document.getElementById('gameOverModal').classList.add('hidden');
+      document.getElementById('actionModal').classList.add('hidden');
+      document.getElementById('gameScreen').classList.add('hidden');
+      document.getElementById('lobbyScreen').classList.remove('hidden');
+    }
+
+    function shuffleArray(arr) {
+      for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+      }
+      return arr;
+    }
+
+    function initGameSession(roster, turnSeconds) {
+      // Monta baralho base de cartas seguras
+      const safePool = [];
+      const counts = {
+        METRALHADORA: 3, ATAQUE: 4, ESPELHO: 3, INVERTER: 3,
+        TRAPACEIRO: 3, PASSE_LIVRE: 4, GREEN_GEM: 4, BLUE_GEM: 4,
+        RED_GEM: 4, ESCOLHA: 3, ANULA: 4, PRESENTE: 3,
+        JOKER: 2, RESTAURA: 3, RAIO_X: 3, EMBARALHAR: 3
+      };
+      Object.entries(counts).forEach(([cid, qty]) => {
+        for (let i = 0; i < qty; i++) safePool.push(cid);
+      });
+      shuffleArray(safePool);
+
+      // Cada jogador inicia com 7 cartas: 1 ANTIBOMBA garantido + 6 cartas seguras
+      const players = roster.map(r => {
+        const hand = ['ANTIBOMBA'];
+        for (let i = 0; i < 6; i++) {
+          if (safePool.length > 0) hand.push(safePool.pop());
+        }
+        return {
+          uid: r.uid,
+          name: r.name,
+          avatar: r.avatar,
+          isBot: !!r.isBot,
+          alive: true,
+          hand
+        };
+      });
+
+      // Adiciona ANTIBOMBAS extras e BOMBAS (regra especial: 5 BOMBAS se iniciar com 2 jogadores!)
+      const extraAnti = Math.max(1, players.length - 1);
+      for (let i = 0; i < extraAnti; i++) safePool.push('ANTIBOMBA');
+
+      const bombCount = players.length === 2 ? 5 : Math.max(1, players.length - 1);
+      for (let i = 0; i < bombCount; i++) safePool.push('BOMBA');
+      shuffleArray(safePool);
+
+      game = {
+        players,
+        deck: safePool,
+        discard: [],
+        currentTurn: 0,
+        direction: 1,
+        pendingDraws: 1,
+        forcedTargetIdx: -1,
+        forcedTargetDraws: 0,
+        trapaceiroLockForIdx: -1,
+        pendingPrompt: false,
+        turnSeconds: turnSeconds || 0,
+        winnerIdx: -1,
+        log: `🎲 Partida iniciada! Vez de ${players[0].name}.`
+      };
+
+      document.getElementById('lobbyScreen').classList.add('hidden');
+      document.getElementById('gameOverModal').classList.add('hidden');
+      document.getElementById('gameScreen').classList.remove('hidden');
+      document.getElementById('onlineChatToggleBtn').classList.toggle('hidden', config.mode !== 'online');
+
+      syncAndRender();
+      startTurnCountdown();
+      maybeTriggerBotTurn();
+    }
+
+    function getMyPlayerIdx() {
+      if (!game) return -1;
+      const idx = game.players.findIndex(p => p.uid === myUid);
+      return idx >= 0 ? idx : 0;
+    }
+
+    function isLocalPlayer(idx) {
+      return idx === getMyPlayerIdx();
+    }
+
+    function getNextAlivePlayerIdx(fromIdx, stepDir = null) {
+      const dir = stepDir !== null ? stepDir : game.direction;
+      const n = game.players.length;
+      let cur = fromIdx;
+      for (let i = 0; i < n; i++) {
+        cur = (cur + dir + n) % n;
+        if (game.players[cur].alive) return cur;
+      }
+      return fromIdx;
+    }
+
+    function pushToDiscard(cardId, actorName = '') {
+      if (!game || cardId === 'BOMBA') return;
+      game.discard.push(cardId);
+      triggerCardPlayedAnimation(cardId, actorName);
+      if (config.mode === 'online' && online.isHost) {
+        sendNetworkMessage({ type: 'CARD_PLAY_FX', cardId, actorName });
+      }
+      recycleDiscardIfLow();
+    }
+
+    function recycleDiscardIfLow() {
+      if (!game || game.deck.length > 5) return;
+      if (game.discard.length === 0) return;
+      const recycled = game.discard.filter(c => c !== 'BOMBA');
+      if (recycled.length === 0) return;
+      game.discard = [];
+      shuffleArray(recycled);
+      game.deck.unshift(...recycled);
+      game.log = '♻️ Restavam 5 cartas ou menos no baralho! Todas as cartas descartadas foram reembaralhadas e voltaram ao jogo.';
+    }
+
+    function recycleDiscardIfEmpty() {
+      if (!game || game.deck.length > 0) return;
+      if (game.discard.length <= 1) return;
+      const topDiscard = game.discard.pop();
+      const recycled = game.discard.filter(c => c !== 'BOMBA');
+      game.discard = topDiscard ? [topDiscard] : [];
+      shuffleArray(recycled);
+      game.deck.push(...recycled);
+      game.log = '♻️ O baralho acabou! O descarte foi reembaralhado e voltou para a pilha de compra.';
+    }
+
+    // ==================== CRONÔMETRO DO TURNO ====================
+    function startTurnCountdown() {
+      clearInterval(turnTimerInterval);
+      const timerBox = document.getElementById('turnTimerBox');
+      if (!game || !game.turnSeconds || game.winnerIdx >= 0) {
+        timerBox.classList.add('hidden');
+        return;
+      }
+      timerBox.classList.remove('hidden');
+      turnTimeLeft = game.turnSeconds;
+      document.getElementById('turnTimerText').textContent = `${turnTimeLeft}s`;
+
+      turnTimerInterval = setInterval(() => {
+        if (!game || game.winnerIdx >= 0) {
+          clearInterval(turnTimerInterval);
+          return;
+        }
+        if (game.pendingPrompt) return;
+        turnTimeLeft--;
+        document.getElementById('turnTimerText').textContent = `${Math.max(0, turnTimeLeft)}s`;
+
+        if (turnTimeLeft <= 0) {
+          clearInterval(turnTimerInterval);
+          if (config.mode === 'solo' || online.isHost) {
+            const p = game.players[game.currentTurn];
+            if (p && p.alive) {
+              game.log = `⏱️ Tempo esgotado para ${p.name}! Comprando automaticamente...`;
+              drawCardForPlayer(game.currentTurn);
+            }
+          }
+        }
+      }, 1000);
+    }
+
+    // ==================== ANIMAÇÕES DE CARTA E EXPLOSÃO ====================
+    function triggerCardPlayedAnimation(cardId, actorName) {
+      const overlay = document.getElementById('playedCardOverlay');
+      document.getElementById('playedCardActor').textContent = actorName ? `${actorName} jogou` : 'Carta jogada';
+      document.getElementById('playedCardVisual').innerHTML = renderCardHTML(cardId);
+      overlay.classList.remove('hidden');
+      clearTimeout(overlay._timer);
+      overlay._timer = setTimeout(() => overlay.classList.add('hidden'), 950);
+    }
+
+    function triggerExplosionAnimation(victimName, defused = false) {
+      const overlay = document.getElementById('bombExplosionOverlay');
+      const particlesBox = document.getElementById('explosionParticlesContainer');
+      document.getElementById('explosionTitleText').textContent = defused ? '💥 BOMBA DESARMADA!' : 'KABOOM!';
+      document.getElementById('explosionVictimText').textContent = defused
+        ? `${victimName} puxou a BOMBA, mas desarmou com ANTIBOMBA! 🛡️`
+        : `${victimName} explodiu e saiu do jogo!`;
+
+      // Gera faíscas e estilhaços voando na explosão
+      particlesBox.innerHTML = Array.from({ length: 18 }, (_, i) => {
+        const angle = (i / 18) * Math.PI * 2;
+        const dist = 120 + Math.random() * 140;
+        const tx = Math.round(Math.cos(angle) * dist) + 'px';
+        const ty = Math.round(Math.sin(angle) * dist) + 'px';
+        const color = i % 2 === 0 ? '#facc15' : '#ef4444';
+        return `<span class="absolute w-3.5 h-3.5 rounded-full animate-ember" style="--tx:${tx}; --ty:${ty}; background:${color}; box-shadow: 0 0 10px ${color};"></span>`;
+      }).join('');
+
+      overlay.classList.remove('hidden');
+      document.body.classList.add('animate-shake');
+
+      clearTimeout(overlay._timer);
+      overlay._timer = setTimeout(() => {
+        overlay.classList.add('hidden');
+        document.body.classList.remove('animate-shake');
+      }, 1550);
+    }
+
+    function showTheftAlert(title, desc, cardId) {
+      sfx.alert();
+      document.getElementById('theftAlertTitle').textContent = title;
+      document.getElementById('theftAlertDesc').textContent = desc;
+      document.getElementById('theftAlertCardSlot').innerHTML = cardId ? renderCardHTML(cardId) : '';
+      document.getElementById('theftAlertOverlay').classList.remove('hidden');
+    }
+
+    function notifyCardAffected(victimIdx, title, desc, cardId) {
+      if (isLocalPlayer(victimIdx)) {
+        showTheftAlert(title, desc, cardId);
+      } else if (config.mode === 'online' && online.isHost) {
+        const victim = game.players[victimIdx];
+        const conn = online.clientConns[victim.uid];
+        if (conn && conn.open) {
+          conn.send({ type: 'THEFT_ALERT', title, desc, cardId });
+        }
+      }
+    }
+
+    // ==================== COMPRA DE CARTA E BOMBA ====================
+    function onDrawDeckClick() {
+      if (!game || game.winnerIdx >= 0 || game.pendingPrompt) return;
+      const myIdx = getMyPlayerIdx();
+      if (game.currentTurn !== myIdx) {
+        showToast('Aguarde a sua vez para comprar!');
+        return;
+      }
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_DRAW', uid: myUid });
+        return;
+      }
+      drawCardForPlayer(myIdx);
+    }
+
+    function executeImmediateAttackDraws(targetIdx, remainingDraws) {
+      if (!game || game.winnerIdx >= 0) return;
+      const target = game.players[targetIdx];
+      if (!target || !target.alive || remainingDraws <= 0) {
+        game.pendingPrompt = false;
+        syncAndRender();
+        maybeTriggerBotTurn();
+        return;
+      }
+
+      recycleDiscardIfLow();
+      if (game.deck.length === 0) {
+        game.pendingPrompt = false;
+        syncAndRender();
+        maybeTriggerBotTurn();
+        return;
+      }
+
+      const drawn = game.deck.pop();
+      sfx.draw();
+
+      if (drawn === 'BOMBA') {
+        game._attackDrawResume = { targetIdx, remainingDraws: remainingDraws - 1 };
+        handleBombDrawn(targetIdx, true);
+        return;
+      }
+
+      target.hand.push(drawn);
+      game.log = `⚔️ ${target.name} comprou uma carta por efeito do ATAQUE!`;
+      syncAndRender();
+
+      if (remainingDraws - 1 > 0) {
+        setTimeout(() => executeImmediateAttackDraws(targetIdx, remainingDraws - 1), 420);
+      } else {
+        game.pendingPrompt = false;
+        syncAndRender();
+        maybeTriggerBotTurn();
+      }
+    }
+
+    function drawCardForPlayer(playerIdx) {
+      if (!game || game.currentTurn !== playerIdx) return;
+      recycleDiscardIfLow();
+
+      if (game.deck.length === 0) {
+        advanceTurn();
+        return;
+      }
+
+      const drawn = game.deck.pop();
+      recycleDiscardIfLow();
+      sfx.draw();
+
+      if (drawn === 'BOMBA') {
+        handleBombDrawn(playerIdx);
+        return;
+      }
+
+      const player = game.players[playerIdx];
+      player.hand.push(drawn);
+      game.pendingDraws = Math.max(0, game.pendingDraws - 1);
+      game.log = `🃏 ${player.name} comprou uma carta do baralho.`;
+
+      if (game.pendingDraws > 0) {
+        syncAndRender();
+        maybeTriggerBotTurn();
+      } else {
+        advanceTurn();
+      }
+    }
+
+    function handleBombDrawn(playerIdx) {
+      const player = game.players[playerIdx];
+      const antiIdx = player.hand.indexOf('ANTIBOMBA');
+
+      // Dispara a animação de explosão mesmo se o jogador tiver ANTIBOMBA!
+      triggerExplosionAnimation(player.name, antiIdx >= 0);
+      if (config.mode === 'online' && online.isHost) {
+        sendNetworkMessage({ type: 'EXPLOSION_FX', victimName: player.name, defused: antiIdx >= 0 });
+      }
+
+      if (antiIdx >= 0) {
+        player.hand.splice(antiIdx, 1);
+        pushToDiscard('ANTIBOMBA', player.name);
+        sfx.boom();
+        setTimeout(() => sfx.defuse(), 350);
+        game.pendingPrompt = true;
+        game.log = `🛡️ ${player.name} puxou uma BOMBA e desarmou automaticamente com ANTIBOMBA!`;
+        syncAndRender();
+
+        if (player.isBot) {
+          setTimeout(() => {
+            const pos = Math.floor(Math.random() * (game.deck.length + 1));
+            applyBombInsertion(playerIdx, pos);
+          }, 950);
+        } else if (isLocalPlayer(playerIdx)) {
+          promptHideBombModal();
+        } else if (config.mode === 'online' && online.isHost) {
+          const conn = online.clientConns[player.uid];
+          if (conn && conn.open) {
+            conn.send({ type: 'PROMPT_HIDE_BOMB', deckLen: game.deck.length });
+          } else {
+            applyBombInsertion(playerIdx, Math.floor(Math.random() * (game.deck.length + 1)));
+          }
+        }
+      } else {
+        // Sem Antibomba: jogador explode!
+        sfx.boom();
+        player.alive = false;
+        const safeLeft = player.hand.filter(c => c !== 'BOMBA');
+        game.discard.push(...safeLeft);
+        player.hand = [];
+        game.pendingDraws = 0;
+        game.log = `💥 ${player.name} puxou uma BOMBA sem Antibomba e explodiu!`;
+        advanceTurn();
+      }
+    }
+
+    function promptHideBombModal() {
+      const len = game ? game.deck.length : 0;
+      openActionModal(
+        '🛡️ Bomba Desarmada!',
+        'Escolha em segredo onde esconder a BOMBA de volta no baralho:',
+        false,
+        `
+          <div class="grid grid-cols-1 gap-2">
+            <button onclick="submitBombPosition(${len})" class="py-3 rounded-xl bg-red-600 hover:bg-red-500 font-extrabold text-sm text-white">🔝 No Topo (Próxima carta a ser comprada!)</button>
+            <button onclick="submitBombPosition(${Math.max(0, len - 1)})" class="py-3 rounded-xl bg-amber-600 hover:bg-amber-500 font-extrabold text-sm text-white">2ª Carta do Topo</button>
+            <button onclick="submitBombPosition(${Math.floor(len / 2)})" class="py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-extrabold text-sm text-white">🎯 Bem no Meio do Baralho</button>
+            <button onclick="submitBombPosition(0)" class="py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-extrabold text-sm text-white">⬇️ No Fundo do Baralho</button>
+            <button onclick="submitBombPosition(${Math.floor(Math.random() * (len + 1))})" class="py-3 rounded-xl bg-slate-700 hover:bg-slate-600 font-extrabold text-sm text-amber-300">🎲 Posição Aleatória Secreta</button>
+          </div>
+        `
+      );
+    }
+
+    function submitBombPosition(pos) {
+      closeActionModal();
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_HIDE_BOMB', uid: myUid, pos });
+        return;
+      }
+      applyBombInsertion(getMyPlayerIdx(), pos);
+    }
+
+    function applyBombInsertion(playerIdx, pos) {
+      if (!game) return;
+      const clamped = Math.max(0, Math.min(game.deck.length, pos));
+      game.deck.splice(clamped, 0, 'BOMBA');
+      game.pendingPrompt = false;
+      game.pendingDraws = Math.max(0, game.pendingDraws - 1);
+      game.log = `🤫 ${game.players[playerIdx].name} escondeu a BOMBA de volta no baralho!`;
+
+      if (game.pendingDraws > 0) {
+        syncAndRender();
+        maybeTriggerBotTurn();
+      } else {
+        advanceTurn();
+      }
+    }
+
+    // ==================== EXECUÇÃO DAS CARTAS E REAÇÕES ====================
+    function playCardFromHand(playerIdx, cardId, extra = {}) {
+      if (!game || game.winnerIdx >= 0 || game.currentTurn !== playerIdx) return;
+      const player = game.players[playerIdx];
+
+      if (game.trapaceiroLockForIdx === playerIdx && ['TRAPACEIRO', 'EMBARALHAR', 'ESCOLHA'].includes(cardId)) {
+        if (isLocalPlayer(playerIdx)) showToast('🎭 Bloqueado pelo efeito TRAPACEIRO neste turno!');
+        return;
+      }
+
+      const hIdx = player.hand.indexOf(cardId);
+      if (hIdx < 0) return;
+
+      player.hand.splice(hIdx, 1);
+      pushToDiscard(cardId, player.name);
+      sfx.card();
+
+      executeCardEffect(playerIdx, cardId, extra);
+    }
+
+    function executeCardEffect(playerIdx, cardId, extra = {}) {
+      const player = game.players[playerIdx];
+
+      switch (cardId) {
+        case 'PASSE_LIVRE': {
+          game.pendingDraws = 0;
+          game.log = `⏭️ ${player.name} jogou PASSE A VEZ e encerrou o turno sem comprar!`;
+          advanceTurn();
+          break;
+        }
+
+        case 'INVERTER': {
+          game.direction *= -1;
+          game.pendingDraws = 0;
+          game.log = `🔄 ${player.name} jogou INVERTER! Sentido invertido e turno encerrado sem comprar.`;
+          advanceTurn();
+          break;
+        }
+
+        case 'ATAQUE': {
+          if (typeof extra.targetIdx === 'number') {
+            initiateTargetedAction({
+              type: 'ATAQUE',
+              attackerIdx: playerIdx,
+              targetIdx: extra.targetIdx
+            });
+          } else if (player.isBot) {
+            const targetIdx = pickBotTarget(playerIdx, false);
+            initiateTargetedAction({ type: 'ATAQUE', attackerIdx: playerIdx, targetIdx });
+          } else if (isLocalPlayer(playerIdx)) {
+            syncAndRender();
+            promptSelectOpponent('⚔️ Ataque', 'Escolha qual adversário será obrigado a comprar 2 cartas (não encerra sua vez):', false, (targetIdx) => {
+              if (config.mode === 'online' && !online.isHost) {
+                sendToHost({ type: 'CLIENT_PLAY_CARD', uid: myUid, cardId: 'ATAQUE', extra: { targetIdx } });
+              } else {
+                playCardFromHand(playerIdx, 'ATAQUE', { targetIdx });
+              }
+            });
+          }
+          break;
+        }
+
+        case 'RAIO_X': {
+          recycleDiscardIfLow();
+          const top2 = game.deck.slice(-2).reverse();
+          game.log = `🩻 ${player.name} usou RAIO-X para espiar o topo do baralho.`;
+          syncAndRender();
+          if (isLocalPlayer(playerIdx)) {
+            const cardsHtml = top2.length
+              ? top2.map((c, idx) => `<div class="text-center"><div class="text-xs font-bold text-cyan-300 mb-1">${idx === 0 ? '1ª (Topo)' : '2ª Carta'}</div><div class="w-28 h-40 mx-auto">${renderCardHTML(c)}</div></div>`).join('')
+              : '<p class="text-center text-slate-400">Baralho vazio.</p>';
+            openActionModal('🩻 Raio-X (2 Cartas do Topo)', 'Veja secretamente as 2 primeiras cartas do baralho:', false, `
+              <div class="flex justify-center gap-4 mb-3">${cardsHtml}</div>
+              <button onclick="closeActionModal()" class="w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-extrabold text-sm">Fechar Visão</button>
+            `);
+          }
+          break;
+        }
+
+        case 'ESCOLHA': {
+          if (extra.chosenIdx !== undefined) {
+            const topCount = Math.min(3, game.deck.length);
+            const topCards = game.deck.splice(game.deck.length - topCount, topCount).reverse();
+            const picked = topCards.splice(extra.chosenIdx, 1)[0];
+            // Devolve as restantes para o fundo do baralho
+            topCards.forEach(c => game.deck.unshift(c));
+            game.pendingPrompt = false;
+            game.log = `🧭 ${player.name} usou ESCOLHA, pegou 1 carta e devolveu as outras ao fundo.`;
+            if (picked === 'BOMBA') {
+              handleBombDrawn(playerIdx);
+            } else if (picked) {
+              player.hand.push(picked);
+              syncAndRender();
+            }
+            break;
+          }
+
+          recycleDiscardIfLow();
+          const topCount = Math.min(3, game.deck.length);
+          const topCards = game.deck.slice(game.deck.length - topCount).reverse();
+          if (player.isBot) {
+            const safeIdx = topCards.findIndex(c => c !== 'BOMBA');
+            executeCardEffect(playerIdx, 'ESCOLHA', { chosenIdx: safeIdx >= 0 ? safeIdx : 0 });
+          } else if (isLocalPlayer(playerIdx)) {
+            game.pendingPrompt = true;
+            syncAndRender();
+            const html = topCards.map((c, idx) => `
+              <button onclick="submitEscolhaPick(${idx})" class="w-28 h-40 hover:scale-105 transition">${renderCardHTML(c)}</button>
+            `).join('');
+            openActionModal('🧭 Escolha (3 do Topo)', 'Escolha 1 carta para a sua mão (as outras 2 vão para o fundo):', false, `
+              <div class="flex justify-center gap-3 flex-wrap">${html}</div>
+            `);
+          }
+          break;
+        }
+
+        case 'TRAPACEIRO': {
+          const nextIdx = getNextAlivePlayerIdx(playerIdx);
+          game.trapaceiroLockForIdx = nextIdx;
+
+          if (Array.isArray(extra.reordered)) {
+            const count = extra.reordered.length;
+            game.deck.splice(game.deck.length - count, count, ...extra.reordered.slice().reverse());
+            game.pendingPrompt = false;
+            game.log = `🎭 ${player.name} reorganizou o topo com TRAPACEIRO e bloqueou ${game.players[nextIdx].name}!`;
+            syncAndRender();
+            break;
+          }
+
+          recycleDiscardIfLow();
+          const topCount = Math.min(3, game.deck.length);
+          const topCards = game.deck.slice(game.deck.length - topCount).reverse();
+          if (player.isBot) {
+            // Bot coloca Bomba como 1ª carta para o próximo jogador
+            const sorted = [...topCards].sort((a, b) => (a === 'BOMBA' ? -1 : b === 'BOMBA' ? 1 : 0));
+            executeCardEffect(playerIdx, 'TRAPACEIRO', { reordered: sorted });
+          } else if (isLocalPlayer(playerIdx)) {
+            game.pendingPrompt = true;
+            window._trapCards = [...topCards];
+            syncAndRender();
+            renderTrapaceiroModal();
+          }
+          break;
+        }
+
+        case 'EMBARALHAR': {
+          if (extra.shuffleMode) {
+            applyShuffleMode(playerIdx, extra.shuffleMode);
+            break;
+          }
+          if (player.isBot) {
+            applyShuffleMode(playerIdx, 'ALL');
+          } else if (isLocalPlayer(playerIdx)) {
+            game.pendingPrompt = true;
+            syncAndRender();
+            openActionModal('🌪️ Embaralhão', 'Escolha como deseja manipular o baralho (não encerra sua vez):', false, `
+              <div class="grid grid-cols-1 gap-2">
+                <button onclick="submitShuffleMode('ALL')" class="py-3 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-sm">🎲 Embaralhar Aleatoriamente Todo o Baralho</button>
+                <button onclick="submitShuffleMode('TOP2_BOTTOM')" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-extrabold text-sm border border-slate-600">⬇️ Jogar 2 Primeiras do Topo para o Fundo</button>
+                <button onclick="submitShuffleMode('TOP2_MIDDLE')" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-extrabold text-sm border border-slate-600">🎯 Jogar 2 Primeiras do Topo para o Meio</button>
+                <button onclick="submitShuffleMode('BOTTOM2_TOP')" class="py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-sm">⬆️ Trazer 2 Últimas do Fundo para o Topo</button>
+              </div>
+            `);
+          }
+          break;
+        }
+
+        case 'RESTAURA': {
+          const validDiscard = game.discard.filter(c => c !== 'BOMBA' && c !== 'RESTAURA');
+          if (extra.restoredCard) {
+            if (extra.restoredCard === 'BOMBA' || extra.restoredCard === 'RESTAURA') {
+              game.pendingPrompt = false;
+              syncAndRender();
+              break;
+            }
+            const dIdx = game.discard.lastIndexOf(extra.restoredCard);
+            if (dIdx >= 0) game.discard.splice(dIdx, 1);
+            player.hand.push(extra.restoredCard);
+            game.pendingPrompt = false;
+            game.log = `♻️ ${player.name} recuperou ${CARDS[extra.restoredCard].name} do descarte com RESTAURA!`;
+            syncAndRender();
+            break;
+          }
+          if (validDiscard.length === 0) {
+            if (isLocalPlayer(playerIdx)) showToast('Nenhuma carta válida no descarte para restaurar!');
+            game.pendingPrompt = false;
+            syncAndRender();
+            break;
+          }
+          if (player.isBot) {
+            const pick = validDiscard[validDiscard.length - 1];
+            executeCardEffect(playerIdx, 'RESTAURA', { restoredCard: pick });
+          } else if (isLocalPlayer(playerIdx)) {
+            game.pendingPrompt = true;
+            syncAndRender();
+            const uniqueValid = [...new Set(validDiscard)];
+            const html = uniqueValid.map(cid => `
+              <button onclick="submitRestauraPick('${cid}')" class="w-24 h-36 hover:scale-105 transition">${renderCardHTML(cid)}</button>
+            `).join('');
+            openActionModal('♻️ Restaura (Escolha do Descarte)', 'Escolha 1 carta da pilha de descarte para trazer para a sua mão:', false, `
+              <div class="flex flex-wrap justify-center gap-2.5">${html}</div>
+            `);
+          }
+          break;
+        }
+
+        case 'PRESENTE': {
+          if (typeof extra.targetIdx === 'number') {
+            initiateTargetedAction({
+              type: 'PRESENTE',
+              attackerIdx: playerIdx,
+              targetIdx: extra.targetIdx
+            });
+          } else if (player.isBot) {
+            const targetIdx = pickBotTarget(playerIdx, false);
+            initiateTargetedAction({ type: 'PRESENTE', attackerIdx: playerIdx, targetIdx });
+          } else if (isLocalPlayer(playerIdx)) {
+            game.pendingPrompt = true;
+            syncAndRender();
+            promptSelectOpponent('🎁 Presente', 'Escolha qual adversário deverá entregar 1 carta da mão dele para você:', false, (targetIdx) => {
+              game.pendingPrompt = false;
+              if (config.mode === 'online' && !online.isHost) {
+                sendToHost({ type: 'CLIENT_PLAY_CARD', uid: myUid, cardId: 'PRESENTE', extra: { targetIdx } });
+              } else {
+                initiateTargetedAction({ type: 'PRESENTE', attackerIdx: playerIdx, targetIdx });
+              }
+            });
+          }
+          break;
+        }
+
+        case 'METRALHADORA': {
+          const targets = [];
+          const n = game.players.length;
+          for (let step = 1; step < n; step++) {
+            const idx = (playerIdx + step * game.direction + n) % n;
+            if (game.players[idx].alive && game.players[idx].hand.length > 1) {
+              targets.push(idx);
+            }
+          }
+          if (targets.length === 0) {
+            game.log = `🔫 ${player.name} jogou METRALHADORA, mas ninguém tinha mais de 1 carta na mão!`;
+            syncAndRender();
+            break;
+          }
+          game._gatlingQueue = targets;
+          game._gatlingAttacker = playerIdx;
+          processNextGatlingTarget();
+          break;
+        }
+      }
+    }
+
+    function applyShuffleMode(playerIdx, mode) {
+      const p = game.players[playerIdx];
+      if (mode === 'ALL') {
+        shuffleArray(game.deck);
+        game.log = `🌪️ ${p.name} embaralhou todo o baralho aleatoriamente!`;
+      } else if (mode === 'TOP2_BOTTOM' && game.deck.length >= 2) {
+        const top2 = game.deck.splice(game.deck.length - 2, 2);
+        game.deck.unshift(...top2);
+        game.log = `🌪️ ${p.name} moveu as 2 primeiras cartas do topo para o fundo do baralho!`;
+      } else if (mode === 'TOP2_MIDDLE' && game.deck.length >= 2) {
+        const top2 = game.deck.splice(game.deck.length - 2, 2);
+        const mid = Math.floor(game.deck.length / 2);
+        game.deck.splice(mid, 0, ...top2);
+        game.log = `🌪️ ${p.name} moveu as 2 primeiras cartas do topo para o meio do baralho!`;
+      } else if (mode === 'BOTTOM2_TOP' && game.deck.length >= 2) {
+        const bot2 = game.deck.splice(0, 2);
+        game.deck.push(...bot2);
+        game.log = `🌪️ ${p.name} trouxe as 2 últimas cartas do fundo para o topo do baralho!`;
+      }
+      game.pendingPrompt = false;
+      syncAndRender();
+    }
+
+    function submitEscolhaPick(idx) {
+      closeActionModal();
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_PLAY_CARD', uid: myUid, cardId: 'ESCOLHA', extra: { chosenIdx: idx } });
+        return;
+      }
+      executeCardEffect(getMyPlayerIdx(), 'ESCOLHA', { chosenIdx: idx });
+    }
+
+    function renderTrapaceiroModal() {
+      const arr = window._trapCards || [];
+      const html = arr.map((cid, idx) => `
+        <div class="flex flex-col items-center gap-1">
+          <span class="text-[11px] font-black text-purple-300">${idx === 0 ? '1ª (Topo)' : idx === 1 ? '2ª' : '3ª'}</span>
+          <div class="w-24 h-36">${renderCardHTML(cid)}</div>
+          <div class="flex gap-1">
+            ${idx > 0 ? `<button onclick="swapTrapCard(${idx}, ${idx - 1})" class="px-2 py-0.5 rounded bg-slate-700 text-xs font-bold">◀</button>` : ''}
+            ${idx < arr.length - 1 ? `<button onclick="swapTrapCard(${idx}, ${idx + 1})" class="px-2 py-0.5 rounded bg-slate-700 text-xs font-bold">▶</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+      openActionModal('🎭 Trapaceiro (Reorganize o Topo)', 'Defina a nova ordem das 3 cartas do topo:', false, `
+        <div class="flex justify-center gap-3 mb-4">${html}</div>
+        <button onclick="confirmTrapaceiroOrder()" class="w-full py-3 rounded-xl bg-purple-600 hover:bg-purple-500 font-extrabold text-sm text-white">Confirmar Ordem</button>
+      `);
+    }
+
+    function swapTrapCard(a, b) {
+      const arr = window._trapCards;
+      [arr[a], arr[b]] = [arr[b], arr[a]];
+      renderTrapaceiroModal();
+    }
+
+    function confirmTrapaceiroOrder() {
+      const reordered = window._trapCards || [];
+      closeActionModal();
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_PLAY_CARD', uid: myUid, cardId: 'TRAPACEIRO', extra: { reordered } });
+        return;
+      }
+      executeCardEffect(getMyPlayerIdx(), 'TRAPACEIRO', { reordered });
+    }
+
+    function submitShuffleMode(mode) {
+      closeActionModal();
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_PLAY_CARD', uid: myUid, cardId: 'EMBARALHAR', extra: { shuffleMode: mode } });
+        return;
+      }
+      executeCardEffect(getMyPlayerIdx(), 'EMBARALHAR', { shuffleMode: mode });
+    }
+
+    function submitRestauraPick(cid) {
+      closeActionModal();
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_PLAY_CARD', uid: myUid, cardId: 'RESTAURA', extra: { restoredCard: cid } });
+        return;
+      }
+      executeCardEffect(getMyPlayerIdx(), 'RESTAURA', { restoredCard: cid });
+    }
+
+    // ==================== COMBOS DE GEMS & JOKER ====================
+    function getGemComboAvailability(hand) {
+      const counts = { GREEN_GEM: 0, BLUE_GEM: 0, RED_GEM: 0 };
+      hand.forEach(c => { if (counts[c] !== undefined) counts[c]++; });
+      const hasPair = Object.values(counts).some(v => v >= 2);
+      const hasTriple = counts.GREEN_GEM >= 1 && counts.BLUE_GEM >= 1 && counts.RED_GEM >= 1;
+      return { hasPair, hasTriple, counts };
+    }
+
+    function onPlayGemCombo(comboType) {
+      const myIdx = getMyPlayerIdx();
+      if (!game || game.currentTurn !== myIdx || game.pendingPrompt) return;
+      const validTargets = game.players.filter((p, idx) => p.alive && idx !== myIdx && p.hand.length > 1);
+      if (validTargets.length === 0) {
+        showToast('Nenhum adversário possui mais de 1 carta na mão!');
+        return;
+      }
+
+      const title = comboType === 'PAIR' ? '💎 Par de Gems (Roubar 1 Carta)' : '🌈 Trinca de Gems (Trocar Mão)';
+      const desc = comboType === 'PAIR'
+        ? 'Escolha um adversário com mais de 1 carta para roubar 1 carta aleatória:'
+        : 'Escolha um adversário com mais de 1 carta para trocar toda a sua mão:';
+
+      promptSelectOpponent(title, desc, true, (targetIdx) => {
+        if (config.mode === 'online' && !online.isHost) {
+          sendToHost({ type: 'CLIENT_GEM_COMBO', uid: myUid, comboType, targetIdx });
+        } else {
+          executeGemCombo(myIdx, comboType, targetIdx);
+        }
+      });
+    }
+
+    function executeGemCombo(attackerIdx, comboType, targetIdx) {
+      const attacker = game.players[attackerIdx];
+      if (!attacker || !attacker.alive) return;
+
+      if (comboType === 'PAIR') {
+        const pairId = GEM_IDS.find(gid => attacker.hand.filter(c => c === gid).length >= 2);
+        if (!pairId) return;
+        for (let i = 0; i < 2; i++) {
+          attacker.hand.splice(attacker.hand.indexOf(pairId), 1);
+          pushToDiscard(pairId, attacker.name);
+        }
+        sfx.card();
+        initiateTargetedAction({ type: 'GEM_PAIR', attackerIdx, targetIdx });
+      } else if (comboType === 'TRIPLE') {
+        if (!GEM_IDS.every(gid => attacker.hand.includes(gid))) return;
+        GEM_IDS.forEach(gid => {
+          attacker.hand.splice(attacker.hand.indexOf(gid), 1);
+          pushToDiscard(gid, attacker.name);
+        });
+        sfx.card();
+        initiateTargetedAction({ type: 'GEM_TRIPLE', attackerIdx, targetIdx });
+      }
+    }
+
+    function promptJokerChoice(playerIdx) {
+      const forbidden = ['BOMBA', 'ANTIBOMBA', 'RESTAURA', 'JOKER'];
+      const choices = Object.keys(CARDS).filter(id => !forbidden.includes(id));
+      const html = choices.map(cid => `
+        <button onclick="submitJokerTransform('${cid}')" class="w-24 h-36 hover:scale-105 transition">${renderCardHTML(cid)}</button>
+      `).join('');
+      openActionModal('🃏 Joker Curinga', 'Escolha em qual carta deseja transformar o seu JOKER:', true, `
+        <div class="flex flex-wrap justify-center gap-2">${html}</div>
+      `);
+    }
+
+    function submitJokerTransform(chosenCardId) {
+      closeActionModal();
+      const myIdx = getMyPlayerIdx();
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_JOKER', uid: myUid, chosenCardId });
+        return;
+      }
+      applyJokerTransform(myIdx, chosenCardId);
+    }
+
+    function applyJokerTransform(playerIdx, chosenCardId) {
+      const player = game.players[playerIdx];
+      const jIdx = player.hand.indexOf('JOKER');
+      if (jIdx < 0) return;
+      player.hand.splice(jIdx, 1);
+      player.hand.push(chosenCardId);
+      game.log = `🃏 ${player.name} transformou JOKER em ${CARDS[chosenCardId].name}!`;
+      if (chosenCardId === 'ATAQUE') {
+        executeCardEffect(playerIdx, 'ATAQUE', {});
+      } else {
+        playCardFromHand(playerIdx, chosenCardId);
+      }
+    }
+
+    // ==================== SISTEMA DE DEFESA (ANULA / ESPELHO) ====================
+    function initiateTargetedAction(actionData) {
+      const target = game.players[actionData.targetIdx];
+      const hasAnula = target.hand.includes('ANULA');
+      const hasEspelho = target.hand.includes('ESPELHO');
+
+      if (!hasAnula && !hasEspelho) {
+        executeResolvedAction(actionData);
+        return;
+      }
+
+      game.pendingPrompt = true;
+      game._pendingDefenseAction = actionData;
+      syncAndRender();
+
+      if (target.isBot) {
+        setTimeout(() => {
+          const choice = hasEspelho ? 'ESPELHO' : 'ANULA';
+          resolveDefenseResponse(choice);
+        }, 850);
+      } else if (isLocalPlayer(actionData.targetIdx)) {
+        promptDefenseModal(actionData, hasAnula, hasEspelho);
+      } else if (config.mode === 'online' && online.isHost) {
+        const conn = online.clientConns[target.uid];
+        if (conn && conn.open) {
+          conn.send({ type: 'PROMPT_DEFENSE', actionData, hasAnula, hasEspelho });
+        } else {
+          executeResolvedAction(actionData);
+        }
+      }
+    }
+
+    function promptDefenseModal(actionData, hasAnula, hasEspelho) {
+      const attacker = game.players[actionData.attackerIdx];
+      const labels = {
+        ATAQUE: '⚔️ ATAQUE (Comprar 2 cartas)',
+        PRESENTE: '🎁 PRESENTE (Entregar 1 carta)',
+        METRALHADORA: '🔫 METRALHADORA (Eliminar 1 carta)',
+        GEM_PAIR: '💎 PAR DE GEMS (Roubar 1 carta)',
+        GEM_TRIPLE: '🌈 TRINCA DE GEMS (Trocar toda a mão)'
+      };
+      openActionModal(
+        '🛡️ Você está sendo atacado!',
+        `${attacker.name} usou ${labels[actionData.type] || actionData.type} contra você! Deseja reagir?`,
+        false,
+        `
+          <div class="grid grid-cols-1 gap-2">
+            ${hasAnula ? `<button onclick="submitDefenseChoice('ANULA')" class="py-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-sm">🚫 Usar ANULA (Cancelar ação)</button>` : ''}
+            ${hasEspelho ? `<button onclick="submitDefenseChoice('ESPELHO')" class="py-3 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold text-sm">🪞 Usar ESPELHO (Refletir de volta!)</button>` : ''}
+            <button onclick="submitDefenseChoice('NONE')" class="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs border border-slate-600">Aceitar o efeito sem defender</button>
+          </div>
+        `
+      );
+    }
+
+    function submitDefenseChoice(choice) {
+      closeActionModal();
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_DEFENSE_RESP', uid: myUid, choice });
+        return;
+      }
+      resolveDefenseResponse(choice);
+    }
+
+    function resolveDefenseResponse(choice) {
+      const actionData = game._pendingDefenseAction;
+      if (!actionData) return;
+      game._pendingDefenseAction = null;
+      game.pendingPrompt = false;
+
+      const target = game.players[actionData.targetIdx];
+      const attacker = game.players[actionData.attackerIdx];
+
+      if (choice === 'ANULA' && target.hand.includes('ANULA')) {
+        target.hand.splice(target.hand.indexOf('ANULA'), 1);
+        pushToDiscard('ANULA', target.name);
+        sfx.defuse();
+        game.log = `🚫 ${target.name} usou ANULA e cancelou a ação de ${attacker.name}!`;
+        syncAndRender();
+        continueGatlingIfActive();
+        maybeTriggerBotTurn();
+        return;
+      }
+
+      if (choice === 'ESPELHO' && target.hand.includes('ESPELHO')) {
+        target.hand.splice(target.hand.indexOf('ESPELHO'), 1);
+        pushToDiscard('ESPELHO', target.name);
+        sfx.defuse();
+        game.log = `🪞 ${target.name} usou ESPELHO e refletiu a ação de volta para ${attacker.name}!`;
+        const reflected = {
+          ...actionData,
+          attackerIdx: actionData.targetIdx,
+          targetIdx: actionData.attackerIdx
+        };
+        executeResolvedAction(reflected);
+        return;
+      }
+
+      executeResolvedAction(actionData);
+    }
+
+    function executeResolvedAction(actionData) {
+      const attacker = game.players[actionData.attackerIdx];
+      const target = game.players[actionData.targetIdx];
+
+      if (actionData.type === 'ATAQUE') {
+        // O alvo compra imediatamente e automaticamente 2 cartas do baralho, sem encerrar a jogada do atacante!
+        game.pendingPrompt = true;
+        game.log = `⚔️ ${target.name} sofreu ATAQUE de ${attacker.name} e está comprando 2 cartas imediatamente!`;
+        syncAndRender();
+        executeImmediateAttackDraws(actionData.targetIdx, 2);
+        return;
+      }
+
+      if (actionData.type === 'PRESENTE') {
+        if (target.hand.length === 0) {
+          game.log = `🎁 ${target.name} não tinha cartas na mão para entregar!`;
+          syncAndRender();
+          maybeTriggerBotTurn();
+          return;
+        }
+        game.pendingPrompt = true;
+        game._pendingGift = { fromIdx: actionData.targetIdx, toIdx: actionData.attackerIdx };
+        syncAndRender();
+
+        if (target.isBot) {
+          setTimeout(() => {
+            const giftCard = target.hand[Math.floor(Math.random() * target.hand.length)];
+            resolveGiftTransfer(giftCard);
+          }, 700);
+        } else if (isLocalPlayer(actionData.targetIdx)) {
+          promptGiftChoiceModal(attacker.name, target.hand);
+        } else if (config.mode === 'online' && online.isHost) {
+          const conn = online.clientConns[target.uid];
+          if (conn && conn.open) {
+            conn.send({ type: 'PROMPT_GIFT', attackerName: attacker.name, hand: target.hand });
+          } else {
+            resolveGiftTransfer(target.hand[0]);
+          }
+        }
+        return;
+      }
+
+      if (actionData.type === 'METRALHADORA') {
+        if (target.hand.length <= 1) {
+          game.log = `🛡️ ${target.name} possui apenas 1 carta na mão e está protegido da Metralhadora!`;
+          syncAndRender();
+          continueGatlingIfActive();
+          return;
+        }
+        game.pendingPrompt = true;
+        game._pendingBlindShot = { attackerIdx: actionData.attackerIdx, targetIdx: actionData.targetIdx };
+        syncAndRender();
+
+        if (attacker.isBot) {
+          setTimeout(() => {
+            const blindIdx = Math.floor(Math.random() * target.hand.length);
+            resolveBlindShot(blindIdx);
+          }, 700);
+        } else if (isLocalPlayer(actionData.attackerIdx)) {
+          promptBlindShotModal(target.name, target.hand.length);
+        } else if (config.mode === 'online' && online.isHost) {
+          const conn = online.clientConns[attacker.uid];
+          if (conn && conn.open) {
+            conn.send({ type: 'PROMPT_BLIND_SHOT', targetName: target.name, cardCount: target.hand.length });
+          } else {
+            resolveBlindShot(0);
+          }
+        }
+        return;
+      }
+
+      if (actionData.type === 'GEM_PAIR') {
+        if (target.hand.length <= 1) {
+          game.log = `🛡️ ${target.name} tem apenas 1 carta e está protegido contra roubo!`;
+          syncAndRender();
+          maybeTriggerBotTurn();
+          return;
+        }
+        const randIdx = Math.floor(Math.random() * target.hand.length);
+        const stolen = target.hand.splice(randIdx, 1)[0];
+        attacker.hand.push(stolen);
+        game.log = `💎 ${attacker.name} roubou 1 carta de ${target.name} com Par de Gems!`;
+        notifyCardAffected(
+          actionData.targetIdx,
+          '💎 CARTA ROUBADA!',
+          `${attacker.name} usou um Par de Gems e roubou esta carta da sua mão:`,
+          stolen
+        );
+        syncAndRender();
+        maybeTriggerBotTurn();
+        return;
+      }
+
+      if (actionData.type === 'GEM_TRIPLE') {
+        if (target.hand.length <= 1) {
+          game.log = `🛡️ ${target.name} tem apenas 1 carta e não pode ter a mão trocada!`;
+          syncAndRender();
+          maybeTriggerBotTurn();
+          return;
+        }
+        const temp = [...attacker.hand];
+        attacker.hand = [...target.hand];
+        target.hand = temp;
+        game.log = `🌈 ${attacker.name} usou Trinca de Gems e trocou toda a mão com ${target.name}!`;
+        notifyCardAffected(
+          actionData.targetIdx,
+          '🌈 MÃO TROCADA!',
+          `${attacker.name} usou uma Trinca de Gems e trocou todas as cartas com você!`,
+          null
+        );
+        syncAndRender();
+        maybeTriggerBotTurn();
+      }
+    }
+
+    function promptGiftChoiceModal(receiverName, hand) {
+      const html = hand.map(cid => `
+        <button onclick="submitGiftCard('${cid}')" class="w-24 h-36 hover:scale-105 transition">${renderCardHTML(cid)}</button>
+      `).join('');
+      openActionModal('🎁 Presente Recebido!', `Escolha qual carta da sua mão você vai entregar para ${receiverName}:`, false, `
+        <div class="flex flex-wrap justify-center gap-2.5">${html}</div>
+      `);
+    }
+
+    function submitGiftCard(cardId) {
+      closeActionModal();
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_GIFT_RESP', uid: myUid, cardId });
+        return;
+      }
+      resolveGiftTransfer(cardId);
+    }
+
+    function resolveGiftTransfer(cardId) {
+      const info = game._pendingGift;
+      if (!info) return;
+      game._pendingGift = null;
+      game.pendingPrompt = false;
+
+      const fromP = game.players[info.fromIdx];
+      const toP = game.players[info.toIdx];
+      const idx = fromP.hand.indexOf(cardId);
+      const given = idx >= 0 ? fromP.hand.splice(idx, 1)[0] : fromP.hand.pop();
+      if (given) toP.hand.push(given);
+      game.log = `🎁 ${fromP.name} entregou 1 carta de presente para ${toP.name}!`;
+      syncAndRender();
+      maybeTriggerBotTurn();
+    }
+
+    function processNextGatlingTarget() {
+      if (!game._gatlingQueue || game._gatlingQueue.length === 0) {
+        game._gatlingQueue = null;
+        syncAndRender();
+        maybeTriggerBotTurn();
+        return;
+      }
+      const nextTargetIdx = game._gatlingQueue.shift();
+      const target = game.players[nextTargetIdx];
+      if (!target || !target.alive || target.hand.length <= 1) {
+        processNextGatlingTarget();
+        return;
+      }
+      initiateTargetedAction({
+        type: 'METRALHADORA',
+        attackerIdx: game._gatlingAttacker,
+        targetIdx: nextTargetIdx
+      });
+    }
+
+    function continueGatlingIfActive() {
+      if (game._gatlingQueue) {
+        processNextGatlingTarget();
+      }
+    }
+
+    function promptBlindShotModal(targetName, cardCount) {
+      const btns = Array.from({ length: cardCount }, (_, i) => `
+        <button onclick="submitBlindShot(${i})" class="w-20 h-28 rounded-2xl bg-gradient-to-br from-slate-800 to-amber-950 border-2 border-amber-400 flex flex-col items-center justify-center hover:scale-105 transition shadow-lg">
+          <span class="text-2xl mb-1">❓</span>
+          <span class="text-[11px] font-black text-amber-300">Carta #${i + 1}</span>
+        </button>
+      `).join('');
+      openActionModal('🔫 Metralhadora (Às Cegas)', `Escolha qual carta eliminar da mão de ${targetName}:`, false, `
+        <div class="flex flex-wrap justify-center gap-2.5">${btns}</div>
+      `);
+    }
+
+    function submitBlindShot(blindIdx) {
+      closeActionModal();
+      if (config.mode === 'online' && !online.isHost) {
+        sendToHost({ type: 'CLIENT_BLIND_SHOT_RESP', uid: myUid, blindIdx });
+        return;
+      }
+      resolveBlindShot(blindIdx);
+    }
+
+    function resolveBlindShot(blindIdx) {
+      const info = game._pendingBlindShot;
+      if (!info) return;
+      game._pendingBlindShot = null;
+      game.pendingPrompt = false;
+
+      const attacker = game.players[info.attackerIdx];
+      const target = game.players[info.targetIdx];
+      if (target.hand.length > 1) {
+        const clamped = Math.max(0, Math.min(target.hand.length - 1, blindIdx));
+        const removed = target.hand.splice(clamped, 1)[0];
+        pushToDiscard(removed, target.name);
+        game.log = `🔫 ${attacker.name} eliminou ${CARDS[removed].name} da mão de ${target.name}!`;
+        notifyCardAffected(
+          info.targetIdx,
+          '🔫 CARTA ELIMINADA!',
+          `${attacker.name} usou METRALHADORA e eliminou esta carta da sua mão:`,
+          removed
+        );
+      }
+      syncAndRender();
+      continueGatlingIfActive();
+    }
+
+    // ==================== AVANÇO DE TURNO & IA DOS BOTS ====================
+    function advanceTurn(nextTargetIdx = null, forcedDraws = 1) {
+      if (!game) return;
+      const alivePlayers = game.players.filter(p => p.alive);
+      if (alivePlayers.length <= 1) {
+        game.winnerIdx = game.players.findIndex(p => p.alive);
+        syncAndRender();
+        return;
+      }
+
+      const prevTurn = game.currentTurn;
+      if (game.trapaceiroLockForIdx === prevTurn) {
+        game.trapaceiroLockForIdx = -1;
+      }
+
+      let resolvedNext = nextTargetIdx !== null ? nextTargetIdx : getNextAlivePlayerIdx(prevTurn);
+      let resolvedDraws = forcedDraws;
+
+      // Aplica o alvo pendente da carta ATAQUE quando o atacante encerra seu turno
+      if (nextTargetIdx === null && typeof game.forcedTargetIdx === 'number' && game.forcedTargetIdx >= 0 && game.players[game.forcedTargetIdx]?.alive) {
+        resolvedNext = game.forcedTargetIdx;
+        resolvedDraws = game.forcedTargetDraws || 2;
+        game.forcedTargetIdx = -1;
+        game.forcedTargetDraws = 0;
+      }
+
+      game.currentTurn = resolvedNext;
+      game.pendingDraws = resolvedDraws;
+      game.pendingPrompt = false;
+
+      syncAndRender();
+      startTurnCountdown();
+      maybeTriggerBotTurn();
+    }
+
+    function pickBotTarget(botIdx, requireMoreThanOneCard = false) {
+      const candidates = game.players
+        .map((p, idx) => ({ p, idx }))
+        .filter(o => o.p.alive && o.idx !== botIdx && (!requireMoreThanOneCard || o.p.hand.length > 1));
+      if (candidates.length === 0) return getNextAlivePlayerIdx(botIdx);
+      return candidates[Math.floor(Math.random() * candidates.length)].idx;
+    }
+
+    function maybeTriggerBotTurn() {
+      if (!game || game.winnerIdx >= 0 || game.pendingPrompt) return;
+      if (config.mode === 'online' && !online.isHost) return;
+
+      const idx = game.currentTurn;
+      const bot = game.players[idx];
+      if (!bot || !bot.alive || !bot.isBot) return;
+
+      clearTimeout(game._botTimer);
+      game._botTimer = setTimeout(() => {
+        if (!game || game.winnerIdx >= 0 || game.pendingPrompt || game.currentTurn !== idx) return;
+
+        // Bot tenta jogar cartas táticas antes de comprar
+        const locked = game.trapaceiroLockForIdx === idx;
+        const playable = bot.hand.filter(c => {
+          if (['ANTIBOMBA', 'ANULA', 'ESPELHO', 'BOMBA'].includes(c)) return false;
+          if (locked && ['TRAPACEIRO', 'EMBARALHAR', 'ESCOLHA'].includes(c)) return false;
+          return true;
+        });
+
+        const { hasPair, hasTriple } = getGemComboAvailability(bot.hand);
+        const validStealTargets = game.players.filter((p, i) => p.alive && i !== idx && p.hand.length > 1);
+
+        if (hasTriple && validStealTargets.length > 0 && Math.random() < 0.65) {
+          executeGemCombo(idx, 'TRIPLE', pickBotTarget(idx, true));
+          return;
+        }
+        if (hasPair && validStealTargets.length > 0 && Math.random() < 0.6) {
+          executeGemCombo(idx, 'PAIR', pickBotTarget(idx, true));
+          return;
+        }
+
+        const actionCards = playable.filter(c => !GEM_IDS.includes(c) && c !== 'JOKER');
+        if (actionCards.length > 0 && Math.random() < 0.65) {
+          const chosen = actionCards[Math.floor(Math.random() * actionCards.length)];
+          playCardFromHand(idx, chosen);
+          if (['RAIO_X', 'ESCOLHA', 'TRAPACEIRO', 'EMBARALHAR', 'RESTAURA'].includes(chosen)) {
+            maybeTriggerBotTurn();
+          }
+          return;
+        }
+
+        drawCardForPlayer(idx);
+      }, 1100);
+    }
+
+    // ==================== MODAIS AUXILIARES ====================
+    function openActionModal(title, desc, canCancel, bodyHtml) {
+      document.getElementById('actionModalTitle').textContent = title;
+      document.getElementById('actionModalDesc').textContent = desc;
+      document.getElementById('actionModalBody').innerHTML = bodyHtml;
+      document.getElementById('actionModalCloseBtn').classList.toggle('hidden', !canCancel);
+      document.getElementById('actionModal').classList.remove('hidden');
+    }
+
+    function closeActionModal() {
+      document.getElementById('actionModal').classList.add('hidden');
+    }
+
+    function promptSelectOpponent(title, desc, requireMoreThanOneCard, onSelect) {
+      const myIdx = getMyPlayerIdx();
+      const targets = game.players
+        .map((p, idx) => ({ p, idx }))
+        .filter(o => o.p.alive && o.idx !== myIdx && (!requireMoreThanOneCard || o.p.hand.length > 1));
+
+      if (targets.length === 0) {
+        showToast('Nenhum adversário elegível disponível!');
+        return;
+      }
+
+      window._selectOpponentCb = onSelect;
+      const html = targets.map(o => `
+        <button onclick="confirmSelectOpponent(${o.idx})" class="w-full flex items-center justify-between px-4 py-3 rounded-2xl bg-slate-800 hover:bg-amber-500 hover:text-slate-950 border border-slate-600 font-extrabold text-sm transition">
+          <span>${o.p.avatar} ${o.p.name}</span>
+          <span class="text-xs opacity-80">${o.p.hand.length} cartas</span>
+        </button>
+      `).join('');
+      openActionModal(title, desc, true, `<div class="space-y-2">${html}</div>`);
+    }
+
+    function confirmSelectOpponent(targetIdx) {
+      closeActionModal();
+      if (window._selectOpponentCb) window._selectOpponentCb(targetIdx);
+    }
+
+    // ==================== CHAT RÁPIDO ONLINE ====================
+    function toggleOnlineChatPanel() {
+      const panel = document.getElementById('onlineChatPanel');
+      panel.classList.toggle('hidden');
+      if (!panel.classList.contains('hidden')) {
+        document.getElementById('chatUnreadDot').classList.add('hidden');
+      }
+    }
+
+    function sendQuickChat(text) {
+      getMyName();
+      const payload = {
+        type: 'QUICK_CHAT',
+        sender: config.playerName,
+        avatar: config.avatar,
+        text
+      };
+      appendChatMessage(payload);
+      if (online.isHost) {
+        sendNetworkMessage(payload);
+      } else {
+        sendToHost(payload);
+      }
+      document.getElementById('onlineChatPanel').classList.add('hidden');
+    }
+
+    function appendChatMessage({ sender, avatar, text }) {
+      const box = document.getElementById('chatHistoryBox');
+      const row = document.createElement('div');
+      row.className = 'bg-slate-800/90 rounded-lg px-2 py-1 text-slate-200';
+      row.innerHTML = `<span class="font-extrabold text-cyan-300">${avatar} ${sender}:</span> ${text}`;
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+
+      const bubble = document.getElementById('chatBubbleToast');
+      document.getElementById('chatBubbleAvatar').textContent = avatar;
+      document.getElementById('chatBubbleSender').textContent = sender;
+      document.getElementById('chatBubbleText').textContent = text;
+      bubble.classList.remove('hidden');
+      sfx.card();
+      clearTimeout(bubble._timer);
+      bubble._timer = setTimeout(() => bubble.classList.add('hidden'), 3200);
+
+      if (document.getElementById('onlineChatPanel').classList.contains('hidden')) {
+        document.getElementById('chatUnreadDot').classList.remove('hidden');
+      }
+    }
+
+    // ==================== REDE: RECEBIMENTO DE EVENTOS ====================
+    function handleHostReceivedData(conn, data) {
+      if (data.type === 'JOIN_REQ') {
+        if (online.lobbyPlayers.length >= online.maxPlayers) {
+          conn.send({ type: 'ROOM_FULL' });
+          return;
+        }
+        online.clientConns[data.uid] = conn;
+        online.lobbyPlayers.push({ uid: data.uid, name: data.name, avatar: data.avatar, isBot: false });
+        broadcastLobby();
+        return;
+      }
+      if (data.type === 'UPDATE_PROFILE') {
+        const p = online.lobbyPlayers.find(x => x.uid === data.uid);
+        if (p) { p.name = data.name; p.avatar = data.avatar; broadcastLobby(); }
+        return;
+      }
+      if (data.type === 'QUICK_CHAT') {
+        appendChatMessage(data);
+        sendNetworkMessage(data);
+        return;
+      }
+      if (!game) return;
+      const pIdx = game.players.findIndex(p => p.uid === data.uid);
+      if (pIdx < 0) return;
+
+      if (data.type === 'CLIENT_DRAW') drawCardForPlayer(pIdx);
+      else if (data.type === 'CLIENT_PLAY_CARD') {
+        if (['ESCOLHA', 'TRAPACEIRO', 'EMBARALHAR', 'RESTAURA'].includes(data.cardId)) {
+          const p = game.players[pIdx];
+          const hIdx = p ? p.hand.indexOf(data.cardId) : -1;
+          if (hIdx >= 0) {
+            p.hand.splice(hIdx, 1);
+            pushToDiscard(data.cardId, p.name);
+            sfx.card();
+          }
+          executeCardEffect(pIdx, data.cardId, data.extra || {});
+        } else {
+          playCardFromHand(pIdx, data.cardId, data.extra || {});
+        }
+      }
+      else if (data.type === 'CLIENT_GEM_COMBO') executeGemCombo(pIdx, data.comboType, data.targetIdx);
+      else if (data.type === 'CLIENT_JOKER') applyJokerTransform(pIdx, data.chosenCardId);
+      else if (data.type === 'CLIENT_HIDE_BOMB') applyBombInsertion(pIdx, data.pos);
+      else if (data.type === 'CLIENT_DEFENSE_RESP') resolveDefenseResponse(data.choice);
+      else if (data.type === 'CLIENT_GIFT_RESP') resolveGiftTransfer(data.cardId);
+      else if (data.type === 'CLIENT_BLIND_SHOT_RESP') resolveBlindShot(data.blindIdx);
+    }
+
+    function handleClientReceivedData(data) {
+      if (data.type === 'ROOM_FULL') {
+        showToast('❌ Esta sala já está lotada!');
+        leaveOnlineRoom();
+        return;
+      }
+      if (data.type === 'LOBBY_SYNC') {
+        online.lobbyPlayers = data.lobbyPlayers;
+        online.maxPlayers = data.maxPlayers;
+        online.turnSeconds = data.turnSeconds;
+        renderOnlineLobby();
+        return;
+      }
+      if (data.type === 'GAME_STATE') {
+        game = data.state;
+        document.getElementById('lobbyScreen').classList.add('hidden');
+        document.getElementById('gameScreen').classList.remove('hidden');
+        document.getElementById('onlineChatToggleBtn').classList.remove('hidden');
+        renderGameTable();
+        startTurnCountdown();
+        return;
+      }
+      if (data.type === 'CARD_PLAY_FX') {
+        triggerCardPlayedAnimation(data.cardId, data.actorName);
+        return;
+      }
+      if (data.type === 'EXPLOSION_FX') {
+        triggerExplosionAnimation(data.victimName, data.defused);
+        return;
+      }
+      if (data.type === 'THEFT_ALERT') {
+        showTheftAlert(data.title, data.desc, data.cardId);
+        return;
+      }
+      if (data.type === 'PROMPT_HIDE_BOMB') {
+        promptHideBombModal();
+        return;
+      }
+      if (data.type === 'PROMPT_DEFENSE') {
+        promptDefenseModal(data.actionData, data.hasAnula, data.hasEspelho);
+        return;
+      }
+      if (data.type === 'PROMPT_GIFT') {
+        promptGiftChoiceModal(data.attackerName, data.hand);
+        return;
+      }
+      if (data.type === 'PROMPT_BLIND_SHOT') {
+        promptBlindShotModal(data.targetName, data.cardCount);
+        return;
+      }
+      if (data.type === 'QUICK_CHAT') {
+        appendChatMessage(data);
+      }
+    }
+
+    // ==================== RENDERIZAÇÃO DA MESA ====================
+    function syncAndRender() {
+      if (!game) return;
+      // Garantia absoluta: nenhuma BOMBA jamais permanece na mão de qualquer jogador
+      game.players.forEach(p => {
+        p.hand = p.hand.filter(c => c !== 'BOMBA');
+      });
+      recycleDiscardIfLow();
+
+      renderGameTable();
+      if (config.mode === 'online' && online.isHost) {
+        broadcastState();
+      }
+    }
+
+    function renderGameTable() {
+      if (!game) return;
+      const myIdx = getMyPlayerIdx();
+      const me = game.players[myIdx];
+
+      // Fim de jogo
+      if (game.winnerIdx >= 0) {
+        clearInterval(turnTimerInterval);
+        const winner = game.players[game.winnerIdx];
+        document.getElementById('winnerAnnouncementText').textContent = `${winner.avatar} ${winner.name} venceu a partida!`;
+        document.getElementById('gameOverModal').classList.remove('hidden');
+      }
+
+      document.getElementById('turnDirectionBadge').textContent = game.direction === 1 ? '↻ Horário' : '↺ Anti-horário';
+      document.getElementById('gameLogBanner').textContent = game.log;
+      document.getElementById('deckCountBadge').textContent = `${game.deck.length} cartas`;
+      document.getElementById('pendingDrawsHint').textContent = `${game.pendingDraws} ${game.pendingDraws === 1 ? 'compra' : 'compras'}`;
+      document.getElementById('discardCountHint').textContent = `${game.discard.length} descartadas`;
+
+      const topDiscard = game.discard[game.discard.length - 1];
+      document.getElementById('discardPileSlot').innerHTML = topDiscard
+        ? renderCardHTML(topDiscard)
+        : '<span class="text-xs text-slate-500 font-bold">Descarte</span>';
+
+      // Renderiza adversários
+      const oppArea = document.getElementById('opponentsArea');
+      oppArea.innerHTML = game.players
+        .map((p, idx) => ({ p, idx }))
+        .filter(o => o.idx !== myIdx)
+        .map(({ p, idx }) => {
+          const isTurn = game.currentTurn === idx && p.alive;
+          const protectedOne = p.alive && p.hand.length === 1;
+          return `
+            <div class="rounded-2xl p-2 border-2 transition ${!p.alive ? 'opacity-45 bg-slate-950 border-slate-800' : isTurn ? 'bg-amber-500/20 border-amber-400 shadow-lg' : 'bg-slate-900/85 border-slate-700'}">
+              <div class="flex items-center justify-between gap-1">
+                <div class="flex items-center gap-1.5 truncate">
+                  <span class="text-lg">${p.alive ? p.avatar : '💀'}</span>
+                  <span class="text-xs font-extrabold truncate text-white">${p.name}</span>
+                </div>
+                <span class="px-2 py-0.5 rounded-full bg-slate-800 text-[11px] font-black text-amber-300 shrink-0">${p.alive ? `${p.hand.length} 🃏` : 'Eliminado'}</span>
+              </div>
+              ${isTurn ? '<div class="text-[10px] font-black text-amber-300 uppercase mt-1">⚡ Jogando agora...</div>' : ''}
+              ${protectedOne ? '<div class="text-[10px] font-bold text-cyan-300 mt-0.5">🛡️ Última carta protegida</div>' : ''}
+            </div>
+          `;
+        }).join('');
+
+      // Área do jogador local
+      document.getElementById('myAvatarBadge').textContent = me.alive ? me.avatar : '💀';
+      document.getElementById('myNameBadge').textContent = me.name;
+
+      const isMyTurn = game.currentTurn === myIdx && me.alive && game.winnerIdx < 0;
+      const turnKey = `${game.currentTurn}_${game.pendingDraws}_${game.discard.length}`;
+      if (isMyTurn && !game.pendingPrompt && lastNotifiedTurnKey !== turnKey) {
+        lastNotifiedTurnKey = turnKey;
+        if (config.mode === 'online') {
+          showYourTurnAlert();
+        }
+      } else if (!isMyTurn) {
+        lastNotifiedTurnKey = '';
+      }
+
+      const turnBadge = document.getElementById('myTurnIndicator');
+      if (!me.alive) {
+        turnBadge.textContent = '💀 Eliminado';
+        turnBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-black bg-rose-600 text-white';
+      } else if (isMyTurn) {
+        turnBadge.textContent = '⚡ SUA VEZ!';
+        turnBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-black bg-amber-400 text-slate-950 animate-pulse';
+      } else {
+        turnBadge.textContent = `Vez de ${game.players[game.currentTurn]?.name || ''}`;
+        turnBadge.className = 'px-2.5 py-0.5 rounded-full text-[11px] font-black bg-slate-800 text-slate-300';
+      }
+
+      document.getElementById('trapaceiroLockBanner').classList.toggle('hidden', !(isMyTurn && game.trapaceiroLockForIdx === myIdx));
+
+      // Combos de Gems disponíveis
+      const { hasPair, hasTriple } = getGemComboAvailability(me.hand);
+      document.getElementById('playGemPairBtn').classList.toggle('hidden', !(isMyTurn && hasPair && !game.pendingPrompt));
+      document.getElementById('playGemTripleBtn').classList.toggle('hidden', !(isMyTurn && hasTriple && !game.pendingPrompt));
+
+      // Agrupa cartas iguais na mão com contador ×N
+      const grouped = [];
+      const map = new Map();
+      me.hand.forEach(cid => {
+        if (!map.has(cid)) {
+          const entry = { cardId: cid, count: 0 };
+          map.set(cid, entry);
+          grouped.push(entry);
+        }
+        map.get(cid).count++;
+      });
+
+      const handContainer = document.getElementById('myHandContainer');
+      handContainer.innerHTML = '';
+      const locked = game.trapaceiroLockForIdx === myIdx;
+
+      grouped.forEach(item => {
+        const isReactiveOnly = ['ANTIBOMBA', 'ANULA', 'ESPELHO'].includes(item.cardId);
+        const isGem = GEM_IDS.includes(item.cardId);
+        const isTrapBlocked = locked && ['TRAPACEIRO', 'EMBARALHAR', 'ESCOLHA'].includes(item.cardId);
+        const canPlay = isMyTurn && !game.pendingPrompt && !isReactiveOnly && !isGem && !isTrapBlocked;
+
+        const btn = document.createElement('button');
+        btn.className = `relative shrink-0 w-24 h-36 sm:w-28 sm:h-40 transition ${canPlay ? 'hover:-translate-y-2 cursor-pointer' : 'opacity-80 cursor-default'}`;
+        btn.innerHTML = renderCardHTML(item.cardId, item.count);
+
+        if (canPlay) {
+          btn.onclick = () => {
+            if (item.cardId === 'JOKER') {
+              promptJokerChoice(myIdx);
+            } else if (item.cardId === 'ATAQUE') {
+              // Não descarta nem encerra a jogada antes de escolher o adversário alvo!
+              executeCardEffect(myIdx, 'ATAQUE', {});
+            } else if (['PRESENTE', 'TRAPACEIRO', 'EMBARALHAR', 'ESCOLHA', 'RESTAURA'].includes(item.cardId)) {
+              if (config.mode === 'online' && !online.isHost) {
+                executeCardEffect(myIdx, item.cardId, {});
+              } else {
+                const hIdx = me.hand.indexOf(item.cardId);
+                if (hIdx >= 0) me.hand.splice(hIdx, 1);
+                pushToDiscard(item.cardId, me.name);
+                sfx.card();
+                executeCardEffect(myIdx, item.cardId, {});
+              }
+            } else {
+              if (config.mode === 'online' && !online.isHost) {
+                sendToHost({ type: 'CLIENT_PLAY_CARD', uid: myUid, cardId: item.cardId });
+              } else {
+                playCardFromHand(myIdx, item.cardId);
+              }
+            }
+          };
+        }
+        handContainer.appendChild(btn);
+      });
+    }
+
+    window.onload = () => {
+      initLobbyUI();
+      setSoloPlayerCount(4);
+      setTurnTimer(30);
+
+      // Se abrir pelo link de convite (?sala=XXXXX), entra direto na aba Online com o código preenchido
+      const params = new URLSearchParams(window.location.search);
+      const invitedRoom = params.get('sala');
+      if (invitedRoom) {
+        switchLobbyMode('online');
+        document.getElementById('joinRoomCodeInput').value = invitedRoom.toUpperCase();
+        showToast(`🌐 Código ${invitedRoom.toUpperCase()} preenchido! Clique em Entrar.`);
+      }
+    };
+  </script>
+</body>
+</html>
